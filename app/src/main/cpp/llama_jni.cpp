@@ -26,7 +26,7 @@ void release_runtime() {
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jclass, jstring model_path) {
+Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring model_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_runtime();
     const char * path = env->GetStringUTFChars(model_path, nullptr);
@@ -60,7 +60,7 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jcla
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeGenerate(
-    JNIEnv * env, jclass, jstring prompt_value, jint max_tokens, jfloat temperature) {
+    JNIEnv * env, jobject, jstring prompt_value, jint max_tokens, jfloat temperature) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model || !g_context || !g_vocab) {
         return env->NewStringUTF("ОШИБКА: локальная модель не загружена.");
@@ -112,7 +112,7 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeGenerate(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeUnload(JNIEnv *, jclass) {
+Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeUnload(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_runtime();
 }
