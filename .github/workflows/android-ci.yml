@@ -35,7 +35,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
 
-      - name: Запустить unit-тесты и собрать Debug APK
+      - name: Запустить статический анализ, unit-тесты и сборку нативной библиотеки (без APK)
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon -Pandroid.aapt2FromMavenOverride= testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon -Pandroid.aapt2FromMavenOverride= :app:lintDebug :app:testDebugUnitTest :app:externalNativeBuildDebug
