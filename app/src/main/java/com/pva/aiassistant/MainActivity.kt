@@ -634,6 +634,13 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                         }, modifier = Modifier.fillMaxWidth()) { Text("Создать историю и персонажа") }
                         storySession?.let { session ->
                             Text("Создано: ${session.title} · ${session.genre} · ${session.characters.size} персонаж(а)", color = Cyan, fontSize = 12.sp)
+                            if (session.turns.isNotEmpty()) {
+                                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    items(session.turns.takeLast(12), key = { it.turn }) { turn ->
+                                        Text("${turn.speaker}: ${turn.text}", color = if (turn.speaker == "PVA") Cyan else Color.White, fontSize = 12.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
