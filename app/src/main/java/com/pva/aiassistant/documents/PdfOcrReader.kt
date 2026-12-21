@@ -1,0 +1,80 @@
+package com.pva.aiassistant.documents
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.max
+
+/**
+ * OCR fallback for image-only PDFs. Uses the on-device Latin ML Kit recognizer.
+ * Limits pages and raster dimensions to keep memory use bounded on phones.
+ */
+class PdfOcrReader(
+    context: Context,
+    private val maxPages: Int = 20,
+    private val maxDimension: Int = 1600,
+    private val maxChars: Int = 300_000
+) {
+    private val appContext = context.applicationContext
+
+    suspend fun read(uri: Uri): Result {
+        require(maxPages in 1..50 && maxDimension in 640..2400)
+        val descriptor = appContext.contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalArgumentException("Не удалось открыть PDF для OCR")
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val output = StringBuilder()
+        try {
+            descriptor.use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    require(renderer.pageCount in 1..maxPages) {
+                        "Для OCR поддерживаются PDF от 1 до $maxPages страниц; в документе ${renderer.pageCount}"
+                    }
+                    for (index in 0 until renderer.pageCount) {
+                        renderer.openPage(index).use { page ->
+                            val scale = (maxDimension.toFloat() / max(page.width, page.height)).coerceAtMost(1f)
+                            val width = (page.width * scale).toInt().coerceAtLeast(1)
+                            val height = (page.height * scale).toInt().coerceAtLeast(1)
+                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            try {
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val text = recognize(recognizer, bitmap)
+                                if (text.isNotBlank()) {
+                                    if (output.isNotEmpty()) output.append("\\n\\n")
+                                    output.append("[Страница ${index + 1}]\\n").append(text)
+                                    require(output.length <= maxChars) { "Результат OCR превышает лимит текста" }
+                                }
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        }
+                    }
+                }
+            }
+            return Result(output.toString(), maxPages)
+        } finally {
+            recognizer.close()
+        }
+    }
+
+    private suspend fun recognize(recognizer: TextRecognizer, bitmap: Bitmap): String =
+        suspendCancellableCoroutine { continuation ->
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                .addOnSuccessListener { result ->
+                    if (continuation.isActive) continuation.resume(result.text)
+                }
+                .addOnFailureListener { error ->
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+        }
+
+    data class Result(val text: String, val configuredPageLimit: Int)
+}
