@@ -1,9 +1,13 @@
 package com.pva.aiassistant
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.PowerManager
+import android.os.StatFs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -30,6 +34,7 @@ import androidx.core.content.ContextCompat
 import com.pva.aiassistant.data.ChatStore
 import com.pva.aiassistant.data.GgufModelManager
 import com.pva.aiassistant.data.NativeInferenceEngine
+import com.pva.aiassistant.runtime.ModelResourcePolicy
 import com.pva.aiassistant.data.InferenceEngine
 import kotlinx.coroutines.flow.first
 import com.pva.aiassistant.data.KnowledgeStore
@@ -137,14 +142,33 @@ class MainActivity : ComponentActivity() {
     var targetLanguage by remember { mutableStateOf("en") }
     val voice = remember { VoiceController(context, { recognized -> if (selected == "Игры и истории") gameInput = recognized else input = recognized }, { voiceState = it }, voiceProfileStore.load()) }
     DisposableEffect(Unit) { onDispose { voice.close(); inferenceEngine.unload(); store.close(); knowledge.close(); journal.close(); fileIndex.close(); gameStats.close(); storyStore.close() } }
-    LaunchedEffect(modelInfo?.path) {
+    LaunchedEffect(modelInfo?.sha256) {
         val path = modelInfo?.path
         if (!path.isNullOrBlank()) {
-            val loaded = inferenceEngine.loadModel(path)
-            notice = loaded.fold({ "Локальная модель llama.cpp загружена и готова к ответам." }, { "Ошибка запуска модели: ${it.message}" })
+            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memoryInfo = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(memoryInfo)
+            val freeStorageMb = StatFs(context.filesDir.absolutePath).availableBytes / (1024L * 1024L)
+            val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                (context.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
+            } else null
+            val decision = ModelResourcePolicy.evaluate(
+                ModelResourcePolicy.DeviceSnapshot(memoryInfo.availMem / (1024L * 1024L), freeStorageMb, thermalStatus),
+                Runtime.getRuntime().availableProcessors()
+            )
+            if (!decision.allowLoad) {
+                inferenceEngine.unload()
+                notice = "Загрузка модели отложена: ${decision.reason}"
+                return@LaunchedEffect
+            }
+            val loaded = inferenceEngine.loadModel(path, decision.maxContextTokens, decision.recommendedThreads)
+            notice = loaded.fold(
+                { "Локальная модель llama.cpp загружена. Контекст: ${decision.maxContextTokens} токенов; потоки CPU: ${decision.recommendedThreads}." },
+                { "Ошибка запуска модели: ${it.message}" }
+            )
         }
     }
-    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             importingModel = true
             scope.launch {
