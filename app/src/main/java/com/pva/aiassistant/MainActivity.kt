@@ -367,7 +367,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Формат GGUF · версия ${model.version}", color = Muted, fontSize = 12.sp)
                                     Text("Размер: ${formatBytes(model.sizeBytes)}", color = Muted, fontSize = 12.sp)
                                     Text("SHA-256: ${model.sha256}", color = Muted, fontSize = 10.sp)
-                                    Text("Состояние: сохранена, но ещё не загружена в ИИ", color = Cyan, fontSize = 12.sp)
+                                    Text("Состояние: ${if (inferenceEngine.state() == InferenceEngine.State.Ready) "загружена в llama.cpp" else "сохранена в памяти приложения"}", color = Cyan, fontSize = 12.sp)
                                 }
                             }
                         } else {
