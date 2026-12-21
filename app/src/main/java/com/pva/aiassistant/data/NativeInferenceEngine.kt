@@ -13,11 +13,12 @@ class NativeInferenceEngine : InferenceEngine {
 
     override fun state(): InferenceEngine.State = currentState
 
-    suspend fun loadModel(path: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun loadModel(path: String, contextTokens: Int = 2048, threads: Int = 2): Result<Unit> = withContext(Dispatchers.IO) {
         currentState = InferenceEngine.State.Loading
         runCatching {
+            require(contextTokens in 512..2048 && threads in 1..8) { "Недопустимые параметры ресурсов модели." }
             check(NativeRuntimeLoader.load()) { "Не удалось загрузить pva_llama_jni для ARM64." }
-            check(NativeLlamaBridge.nativeLoad(path)) { "llama.cpp не смог открыть GGUF. Проверьте совместимость модели и свободную память." }
+            check(NativeLlamaBridge.nativeLoad(path, contextTokens, threads)) { "llama.cpp не смог открыть GGUF. Проверьте совместимость модели и свободную память." }
             currentState = InferenceEngine.State.Ready
         }.onFailure {
             currentState = InferenceEngine.State.Failed(it.message ?: "Неизвестная ошибка загрузки")
