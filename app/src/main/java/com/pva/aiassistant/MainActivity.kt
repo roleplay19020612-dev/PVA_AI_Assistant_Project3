@@ -36,6 +36,8 @@ import com.pva.aiassistant.data.WebResearcher
 import com.pva.aiassistant.developer.TaskJournal
 import com.pva.aiassistant.files.FileContentReader
 import com.pva.aiassistant.files.OfficeDocumentReader
+import com.pva.aiassistant.documents.PdfDocumentReader
+import com.pva.aiassistant.documents.ImageOcrReader
 import com.pva.aiassistant.files.FileVault
 import com.pva.aiassistant.files.ZipArchiveInspector
 import com.pva.aiassistant.files.FileIndexStore
@@ -165,12 +167,21 @@ class MainActivity : ComponentActivity() {
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.TEXT,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.CSV,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.RTF,
+                                com.pva.aiassistant.files.FileTypeDetector.Kind.PDF,
+                                com.pva.aiassistant.files.FileTypeDetector.Kind.PNG,
+                                com.pva.aiassistant.files.FileTypeDetector.Kind.JPEG,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.DOCX,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.XLSX,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.PPTX,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.ZIP
                             )) { "Этот тип пока не поддерживается для извлечения текста" }
                             val extractedText = when (kind) {
+                                com.pva.aiassistant.files.FileTypeDetector.Kind.PDF -> {
+                                    val pdf = PdfDocumentReader(context).read(Uri.fromFile(temp))
+                                    if (pdf.likelyScanned) "PDF: ${pdf.pages} стр. Текстовый слой не найден; вероятно, документ является сканом. Для распознавания страниц требуется отдельная OCR-обработка." else pdf.text
+                                }
+                                com.pva.aiassistant.files.FileTypeDetector.Kind.PNG,
+                                com.pva.aiassistant.files.FileTypeDetector.Kind.JPEG -> ImageOcrReader(context).read(Uri.fromFile(temp))
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.DOCX,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.XLSX,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.PPTX -> OfficeDocumentReader.read(temp).text
@@ -541,7 +552,7 @@ class MainActivity : ComponentActivity() {
             "Создание программ / APK" -> "Журнал задач работает. Безопасное редактирование файлов, запуск Gradle и сборка APK ещё не подключены."
             "Изображения" -> "Генерация изображений требует отдельного движка или сетевого сервиса; пока ничего не генерируется."
             "Перевод и OCR" -> "Доступен начальный офлайн-словарь фраз на 7 языках. OCR и полноценный перевод ещё не подключены."
-            "Документы" -> "Импорт поддерживает TXT, MD, CSV, RTF, DOCX, XLSX и PPTX; ZIP проходит только предварительную проверку. PDF и OCR доступны в отдельных модулях, но пока не подключены к экрану импорта документов."
+            "Документы" -> "Импорт поддерживает TXT, MD, CSV, RTF, DOCX, XLSX, PPTX и PDF (до 32 МиБ). Для PNG/JPEG подключено OCR распознавание латинского текста. Сканированные PDF без текстового слоя пока не распознаются; ZIP проходит только предварительную проверку."
             "Модель и ресурсы" -> "Статус: языковая модель не установлена. Следующий этап — выбрать совместимый GGUF и движок ARM64."
             else -> "Настройки будут активированы после подключения соответствующих модулей."
         }
