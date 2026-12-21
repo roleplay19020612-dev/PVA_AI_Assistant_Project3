@@ -14,6 +14,8 @@ class MemoryPolicyTest {
         assertNull(MemoryPolicy.candidate("Запомни мой секретный токен доступа"))
         assertNull(MemoryPolicy.candidate("Запомни мой ИИН 123456789012"))
         assertNull(MemoryPolicy.candidate("Запомни мой адрес: улица Абая, дом 12"))
+        assertNull(MemoryPolicy.candidate("Запомни мой номер телефона"))
+        assertNull(MemoryPolicy.candidate("Запомни мой адрес: Абая 12"))
         assertNull(MemoryPolicy.candidate("Запомни мой номер: +7 777 123-45-67"))
         assertNull(MemoryPolicy.candidate("Запомни дату рождения 01.02.1990"))
         assertNull(MemoryPolicy.candidate("Запомни мой диагноз и лекарства"))
