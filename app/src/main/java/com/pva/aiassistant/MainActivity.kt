@@ -562,9 +562,31 @@ class MainActivity : ComponentActivity() {
                                         }
                                         PlayCommandParser.Action.NONE -> {
                                             if (gameEngine.currentMode() == null && storySession?.isActive == true) {
-                                                storySession = StoryStudio.appendTurn(storySession!!, "Пользователь", value)
+                                                val currentStory = storySession!!
+                                                val continuationPrompt = StoryStudio.buildContinuationPrompt(currentStory, value)
+                                                storySession = StoryStudio.appendTurn(currentStory, "Пользователь", value)
                                                 storyStore.save(storySession!!)
-                                                VoiceGameEngine.Reply("Эпизод записан в текущую историю. Для автоматического продолжения сюжета потребуется подключённая языковая модель.")
+                                                if (inferenceEngine.state() == InferenceEngine.State.Ready) {
+                                                    scope.launch {
+                                                        val generated = runCatching {
+                                                            inferenceEngine.generate(InferenceEngine.Request(continuationPrompt, maxTokens = 420)).first()
+                                                        }
+                                                        generated.onSuccess { scene ->
+                                                            val updatedStory = storySession
+                                                            if (updatedStory?.id == currentStory.id && updatedStory.isActive) {
+                                                                storySession = StoryStudio.appendTurn(updatedStory, "PVA", scene)
+                                                                storyStore.save(storySession!!)
+                                                            }
+                                                            gameLog = gameLog + "PVA: $scene"
+                                                            voice.speak(scene)
+                                                        }.onFailure {
+                                                            val message = "Не удалось продолжить историю локальной моделью: ${it.message ?: "ошибка генерации"}"
+                                                            gameLog = gameLog + "PVA: $message"
+                                                            voice.speak(message)
+                                                        }
+                                                    }
+                                                    VoiceGameEngine.Reply("Выбор добавлен. PVA готовит продолжение истории локальной моделью…")
+                                                } else VoiceGameEngine.Reply("Выбор сохранён в истории. Для автоматического продолжения загрузите совместимую GGUF-модель в разделе «Модель и ресурсы».")
                                             } else gameEngine.accept(value)
                                         }
                                     }
