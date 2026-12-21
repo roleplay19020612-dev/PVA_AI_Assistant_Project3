@@ -1,6 +1,7 @@
 package com.pva.aiassistant.data
 
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
 import java.net.URLDecoder
@@ -89,8 +90,30 @@ object WebResearcher {
             host.endsWith(".test") || host.endsWith(".invalid") ||
             host.matches(Regex("(?:\\d{1,3}\\.){3}\\d{1,3}")) ||
             host.all { it.isDigit() || it == '.' }) return null
+        val resolved = InetAddress.getAllByName(host)
+        if (resolved.isEmpty() || resolved.any { !isPublicAddress(it) }) return null
         host
     }.getOrNull()
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress ||
+            address.isMulticastAddress) return false
+        val bytes = address.address.map { it.toInt() and 0xff }
+        if (bytes.size == 4) {
+            val a = bytes[0]; val b = bytes[1]
+            if (a == 0 || a == 10 || a == 127 || a >= 224) return false
+            if (a == 169 && b == 254) return false
+            if (a == 172 && b in 16..31) return false
+            if (a == 192 && b == 168) return false
+            if (a == 100 && b in 64..127) return false
+            if (a == 198 && b in 18..19) return false
+        } else if (bytes.size == 16) {
+            if ((bytes[0] and 0xfe) == 0xfc) return false // IPv6 unique-local range
+            if (bytes[0] == 0xfe && (bytes[1] and 0xc0) == 0x80) return false // IPv6 link-local
+        }
+        return true
+    }
 
     private fun decodeRedirect(href: String): String {
         val raw = if (href.startsWith("//")) "https:$href" else href
