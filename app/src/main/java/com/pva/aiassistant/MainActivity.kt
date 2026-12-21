@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
     DisposableEffect(Unit) { onDispose { voice.close(); inferenceEngine.unload(); store.close(); knowledge.close(); journal.close(); fileIndex.close(); gameStats.close(); storyStore.close() } }
     LaunchedEffect(modelInfo?.path) {
         val path = modelInfo?.path
-        if (!path.isNullOrBlank() && inferenceEngine.state() != InferenceEngine.State.Ready) {
+        if (!path.isNullOrBlank()) {
             val loaded = inferenceEngine.loadModel(path)
             notice = loaded.fold({ "Локальная модель llama.cpp загружена и готова к ответам." }, { "Ошибка запуска модели: ${it.message}" })
         }
