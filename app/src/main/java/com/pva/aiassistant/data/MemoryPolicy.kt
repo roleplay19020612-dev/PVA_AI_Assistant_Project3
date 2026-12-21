@@ -9,7 +9,7 @@ object MemoryPolicy {
     )
     private val sensitiveSignals = listOf(
         "пароль", "парол", "password", "passphrase", "секрет", "secret", "токен", "token",
-        "api key", "api_key", "apikey", "access token", "access_token", "bearer ",
+        "api key", "api_key", "apikey", "ключ api", "ключ доступа", "секретный ключ", "access token", "access_token", "bearer ",
         "private key", "private_key", "пин-код", "pin-код", "cvv", "cvc", "номер карты",
         "банковск", "счёт карты", "счет карты", "номер счёта", "номер счета",
         "паспорт", "иин", "удостоверени", "адрес проживания", "домашний адрес", "место проживания",
@@ -21,12 +21,18 @@ object MemoryPolicy {
         "временно", "только один раз", "на один раз", "пока что"
     )
 
+    private val sensitivePatterns = listOf(
+        Regex("""(?i)\\b(?:ул\\.?|улица|проспект|пр-т|переулок|дом|квартира|кв\\.?|почтовый индекс)\\b[^.!?]{0,50}\\d"""),
+        Regex("""(?i)\\b(?:дата рождения|родился|родилась|birth date)\\b"""),
+        Regex("""(?<!\\w)\\+?\\d[\\d ()-]{8,}\\d(?!\\w)""")
+    )
+
     /** Returns a candidate only for explicit durable instructions/preferences. */
     fun candidate(message: String): String? {
         val text = message.trim().replace(Regex("\\s+"), " ")
         if (text.isBlank() || text.length > 500) return null
         val lower = text.lowercase()
-        if (sensitiveSignals.any(lower::contains)) return null
+        if (sensitiveSignals.any(lower::contains) || sensitivePatterns.any { it.containsMatchIn(text) }) return null
         if (temporarySignals.any(lower::contains)) return null
         if (text.length < 8 || text.endsWith("?")) return null
         if (!durableSignals.any(lower::contains)) return null
