@@ -34,6 +34,27 @@ class KnowledgeStore(context: Context) : SQLiteOpenHelper(context, "pva_knowledg
         return result
     }
 
+    @Synchronized fun update(id: Long, title: String, content: String): Int {
+        require(title.isNotBlank()) { "Название не должно быть пустым" }
+        require(content.isNotBlank()) { "Содержание не должно быть пустым" }
+        val values = ContentValues().apply {
+            put("title", title.trim())
+            put("content", content.trim())
+        }
+        return writableDatabase.update("knowledge", values, "id=?", arrayOf(id.toString()))
+    }
+
+    @Synchronized fun delete(id: Long): Int =
+        writableDatabase.delete("knowledge", "id=?", arrayOf(id.toString()))
+
+    @Synchronized fun findAutoMemoryDuplicate(content: String): Entry? {
+        val normalized = content.trim().replace(Regex("\\s+"), " ").lowercase()
+        return all().firstOrNull {
+            it.source == "memory:auto" &&
+                it.content.trim().replace(Regex("\\s+"), " ").lowercase() == normalized
+        }
+    }
+
     @Synchronized fun contains(title: String, content: String): Boolean {
         readableDatabase.rawQuery("SELECT 1 FROM knowledge WHERE title=? AND content=? LIMIT 1", arrayOf(title.trim(), content.trim())).use { return it.moveToFirst() }
     }
