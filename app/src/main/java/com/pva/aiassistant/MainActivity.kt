@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
     var characterGoal by remember { mutableStateOf("Найти древний город") }
     var storySession by remember { mutableStateOf(storyStore.latest()) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmClearAutoMemory by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var thinking by remember { mutableStateOf(false) }
     var importedName by remember { mutableStateOf("") }
@@ -408,6 +409,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                             }
                         }
                         Text("Автопамять сохраняет только устойчивые безопасные предпочтения и явные правила. Секреты, чувствительные данные и разовые запросы не сохраняются.", color = Muted, fontSize = 11.sp)
+                        TextButton(onClick = { confirmClearAutoMemory = true }) { Text("Очистить автоматическую память", color = Color(0xFFFF8A8A)) }
                     }
                 }
                 "Журнал разработчика" -> {
@@ -668,6 +670,22 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
         }
     }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("Удалить всю историю?") }, text = { Text("Будут удалены все сохранённые сообщения. База знаний останется отдельно и не будет затронута.") }, confirmButton = { TextButton(onClick = { store.clearAll(); messages = emptyList(); confirmClear = false }) { Text("Удалить", color = Color(0xFFFF8A8A)) } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } })
+    if (confirmClearAutoMemory) AlertDialog(
+        onDismissRequest = { confirmClearAutoMemory = false },
+        title = { Text("Очистить автоматическую память?") },
+        text = { Text("Будут удалены только автоматически сохранённые предпочтения и правила. Ручные знания и импортированные документы останутся.") },
+        confirmButton = {
+            TextButton(onClick = {
+                val ids = entries.filter { it.source == "memory:auto" }.map { it.id }
+                ids.forEach { knowledge.delete(it) }
+                entries = knowledge.all()
+                if (editingMemoryId in ids) { editingMemoryId = null; title = ""; body = "" }
+                confirmClearAutoMemory = false
+                notice = "Автоматическая память очищена"
+            }) { Text("Очистить", color = Color(0xFFFF8A8A)) }
+        },
+        dismissButton = { TextButton(onClick = { confirmClearAutoMemory = false }) { Text("Отмена") } }
+    )
 }
 
 @Composable private fun FeatureStatus(name: String) {
