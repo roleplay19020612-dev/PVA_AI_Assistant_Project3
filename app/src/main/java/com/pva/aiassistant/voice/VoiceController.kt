@@ -8,6 +8,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 
@@ -46,6 +47,11 @@ class VoiceController(
         tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ready = true
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { onState("Озвучиваю ответ…") }
+                    override fun onDone(utteranceId: String?) { onState("Озвучивание завершено") }
+                    override fun onError(utteranceId: String?) { onState("Не удалось озвучить ответ") }
+                })
                 applyProfile()
                 onState("Голосовой помощник готов")
             } else onState("Синтез речи недоступен")
@@ -108,10 +114,11 @@ class VoiceController(
         }
         if (remaining.isNotEmpty()) chunks += remaining
         chunks.forEachIndexed { index, chunk ->
-            engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "pva_reply_$index")
+            val result = engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "pva_reply_$index")
+            if (result == TextToSpeech.ERROR) onState("Ошибка запуска синтеза речи")
         }
     }
-    fun stopSpeaking() { tts?.stop() }
+    fun stopSpeaking() { tts?.stop(); onState("Озвучивание остановлено") }
     fun stopListening() { recognizer?.stopListening() }
     fun close() { recognizer?.destroy(); tts?.stop(); tts?.shutdown(); recognizer = null; tts = null; ready = false }
 }
