@@ -18,6 +18,12 @@ class MemoryPolicyTest {
         assertNull(MemoryPolicy.candidate("Найди мне погоду на завтра."))
         assertNull(MemoryPolicy.candidate("Сколько стоит этот телефон?"))
     }
+    @Test fun systemInstructionsUseRealLineBreaks() {
+        val instructions = MemoryPolicy.systemInstructions()
+        assertTrue(instructions.contains("\n- Считай заголовки"))
+        assertFalse(instructions.contains("\\n- Считай заголовки"))
+    }
+
     @Test fun rejectsContactLikeMessages() {
         assertNull(MemoryPolicy.candidate("Запомни мой email test@example.com"))
     }
