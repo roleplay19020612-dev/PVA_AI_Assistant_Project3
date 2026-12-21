@@ -291,7 +291,17 @@ class MainActivity : ComponentActivity() {
                             val user = msg.role == "user"
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
                                 Surface(color = if (user) Color(0xFF172D62) else Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 330.dp)) {
-                                    Column(Modifier.padding(14.dp)) { Text(if (user) "Вы" else "PVA", color = if (user) Cyan else Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(4.dp)); Text(msg.body, color = Color(0xFFF0F4FF), fontSize = 15.sp) }
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text(if (user) "Вы" else "PVA", color = if (user) Cyan else Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(msg.body, color = Color(0xFFF0F4FF), fontSize = 15.sp)
+                                        if (!user) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                TextButton(onClick = { voice.speak(msg.body) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Icon(Icons.Default.VolumeUp, null, modifier = Modifier.size(16.dp)); Text("Озвучить", fontSize = 11.sp) }
+                                                TextButton(onClick = { voice.stopSpeaking() }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Icon(Icons.Default.Stop, null, modifier = Modifier.size(16.dp)); Text("Стоп", fontSize = 11.sp) }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
