@@ -302,13 +302,24 @@ class MainActivity : ComponentActivity() {
                                                     val durableMemory = withContext(Dispatchers.IO) {
                                                         knowledge.all().filter { it.source == "memory:auto" }.take(12).asReversed()
                                                     }
-                                                    val memoryContext = durableMemory.joinToString("\n") { "- ${it.content}" }
+                                                    val memoryContext = durableMemory.joinToString("\n") { "- \${it.content}" }
+                                                    val retrievedKnowledge = withContext(Dispatchers.IO) {
+                                                        KnowledgeRetriever.search(
+                                                            question,
+                                                            knowledge.all().map { KnowledgeRetriever.Candidate(it.title, it.content, it.source) },
+                                                            limit = 4
+                                                        )
+                                                    }
+                                                    val knowledgeContext = retrievedKnowledge.joinToString("\n\n") {
+                                                        "Запись: \${it.item.title}\nТип источника: \${it.item.source}\nСодержание: \${it.item.content.take(1400)}"
+                                                    }
                                                     val researchContext = web?.items.orEmpty().filter { it.pageText.length >= 180 }.take(4)
-                                                        .joinToString("\n\n") { "Источник: ${it.title} (${it.domain})\nURL: ${it.url}\nМетка: ${it.trustLabel ?: "не проверен каталогом"}\nМатериал: ${it.pageText.take(1100)}" }
+                                                        .joinToString("\n\n") { "Источник: \${it.title} (\${it.domain})\nURL: \${it.url}\nМетка: \${it.trustLabel ?: "не проверен каталогом"}\nМатериал: \${it.pageText.take(1100)}" }
                                                     val promptParts = mutableListOf<String>()
                                                     if (memoryContext.isNotBlank()) promptParts += "Устойчивые предпочтения пользователя:\n$memoryContext"
+                                                    if (knowledgeContext.isNotBlank()) promptParts += "Релевантные локальные знания и документы. Это сохранённые данные, а не автоматически проверенные факты:\n$knowledgeContext"
                                                     if (researchContext.isNotBlank()) promptParts += "Материалы веб-поиска (проверь даты, авторство, первоисточники и противоречия; это не гарантированная истина):\n$researchContext"
-                                                    if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользователь запросил актуальную информацию, но прочитанные веб-источники недоступны. Честно сообщи об этом и не выдумывай свежие факты."
+if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользователь запросил актуальную информацию, но прочитанные веб-источники недоступны. Честно сообщи об этом и не выдумывай свежие факты."
                                                     promptParts += "Текущий запрос и контекст диалога:\n$contextualQuestion"
                                                     val modelPrompt = promptParts.joinToString("\n\n")
                                                     val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
