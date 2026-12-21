@@ -47,8 +47,10 @@ class PdfOcrReader(
                             val width = (page.width * scale).toInt().coerceAtLeast(1)
                             val height = (page.height * scale).toInt().coerceAtLeast(1)
                             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            var bitmapTransferred = false
                             try {
                                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmapTransferred = true
                                 val text = withContext(NonCancellable) { recognize(recognizer, bitmap) }
                                 if (text.isNotBlank()) {
                                     if (output.isNotEmpty()) output.append("\n\n")
@@ -56,7 +58,7 @@ class PdfOcrReader(
                                     require(output.length <= maxChars) { "Результат OCR превышает лимит текста" }
                                 }
                             } catch (error: Exception) {
-                                bitmap.recycle()
+                                if (!bitmapTransferred) bitmap.recycle()
                                 throw error
                             }
                         }
