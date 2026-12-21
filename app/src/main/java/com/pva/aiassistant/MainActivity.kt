@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
                                     val pdf = PdfDocumentReader(context).read(Uri.fromFile(temp))
                                     if (pdf.likelyScanned) {
                                         val ocr = PdfOcrReader(context).read(Uri.fromFile(temp))
-                                        "PDF: ${pdf.pages} стр. Распознано OCR (латиница), страниц: ${ocr.pagesProcessed}.\\n\\n${ocr.text}"
+                                        "PDF: ${pdf.pages} стр. Распознано OCR (латиница), страниц: ${ocr.pagesProcessed}.\n\n${ocr.text}"
                                     } else pdf.text
                                 }
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.PNG,
@@ -438,7 +438,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                                     val modelTranslation = if (inferenceEngine.state() == InferenceEngine.State.Ready) {
                                         runCatching {
                                             inferenceEngine.generate(InferenceEngine.Request(
-                                                "Переведи текст с языка «$sourceName» на язык «$targetName». Сохрани смысл, имена, числа и форматирование. Верни только перевод без пояснений.\\n\\nТекст:\\n$translationInput",
+                                                "Переведи текст с языка «$sourceName» на язык «$targetName». Сохрани смысл, имена, числа и форматирование. Верни только перевод без пояснений.\n\nТекст:\n$translationInput",
                                                 maxTokens = 512,
                                                 temperature = 0.2f
                                             )).first()
