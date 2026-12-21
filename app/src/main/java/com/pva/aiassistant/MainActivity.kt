@@ -282,7 +282,13 @@ class MainActivity : ComponentActivity() {
                                                 val priorHistory = messages.filter { it.role == "user" || it.role == "assistant" }.dropLast(1)
                                                 val contextualQuestion = ReasoningEngine.contextualize(question, priorHistory)
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
-                                                    val generated = inferenceEngine.generate(InferenceEngine.Request(contextualQuestion, maxTokens = 512)).first()
+                                                    val durableMemory = withContext(Dispatchers.IO) {
+                                                        knowledge.all().filter { it.source == "memory:auto" }.takeLast(12)
+                                                    }
+                                                    val memoryContext = durableMemory.joinToString("\\n") { "- ${it.content}" }
+                                                    val modelPrompt = if (memoryContext.isBlank()) contextualQuestion else
+                                                        "Проверенные устойчивые предпочтения и правила пользователя:\\n$memoryContext\\n\\nТекущий запрос и контекст диалога:\\n$contextualQuestion"
+                                                    val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
                                                     store.add("assistant", generated)
                                                     journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded")
                                                 } else {
@@ -336,7 +342,7 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = { if (title.isNotBlank() && body.isNotBlank()) { knowledge.save(title, body); entries = knowledge.all(); title = ""; body = ""; notice = "Знание сохранено локально" } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить знание") }
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Поиск по знаниям") }, singleLine = true)
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(entries.filter { query.isBlank() || (it.title + " " + it.content + " " + it.source).contains(query, true) }, key = { it.id }) { e -> Surface(color = Panel, shape = RoundedCornerShape(12.dp)) { Column(Modifier.fillMaxWidth().padding(12.dp)) { Text(e.title, color = Cyan, fontWeight = FontWeight.Bold); Text(e.content, color = Color.White); Text("Источник: ${e.source}", color = Muted, fontSize = 11.sp) } } } }
-                        Text("Знания не извлекаются автоматически из личных сообщений.", color = Muted, fontSize = 11.sp)
+                        Text("Автопамять сохраняет только устойчивые безопасные предпочтения и явные правила. Секреты, чувствительные данные и разовые запросы не сохраняются.", color = Muted, fontSize = 11.sp)
                     }
                 }
                 "Журнал разработчика" -> {
