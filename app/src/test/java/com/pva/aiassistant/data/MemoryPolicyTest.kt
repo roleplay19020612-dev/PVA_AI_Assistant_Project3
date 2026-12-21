@@ -1,0 +1,24 @@
+package com.pva.aiassistant.data
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class MemoryPolicyTest {
+    @Test fun remembersStableNonSensitivePreferences() {
+        assertEquals("Всегда отвечай по-русски.", MemoryPolicy.candidate("Всегда отвечай по-русски."))
+        assertNotNull(MemoryPolicy.candidate("Запомни: для проекта 3 сохраняй названия кнопок на русском."))
+    }
+    @Test fun rejectsSecretsAndSensitiveInformation() {
+        assertNull(MemoryPolicy.candidate("Запомни мой пароль от почты: abc123"))
+        assertNull(MemoryPolicy.candidate("Запомни мой ИИН 123456789012"))
+        assertNull(MemoryPolicy.candidate("Запомни мой диагноз и лекарства"))
+    }
+    @Test fun rejectsOneOffAndTemporaryRequests() {
+        assertNull(MemoryPolicy.candidate("Сегодня отвечай коротко."))
+        assertNull(MemoryPolicy.candidate("Найди мне погоду на завтра."))
+        assertNull(MemoryPolicy.candidate("Сколько стоит этот телефон?"))
+    }
+    @Test fun rejectsContactLikeMessages() {
+        assertNull(MemoryPolicy.candidate("Запомни мой email test@example.com"))
+    }
+}
