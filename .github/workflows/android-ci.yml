@@ -25,10 +25,7 @@ jobs:
       - name: Установить Android SDK и необходимые пакеты
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: platform-tools,platforms;android-35,build-tools;35.0.0
 
       - name: Запустить unit-тесты и собрать Debug APK
         run: |
