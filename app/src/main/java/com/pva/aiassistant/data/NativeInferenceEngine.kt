@@ -28,7 +28,7 @@ class NativeInferenceEngine : InferenceEngine {
         check(currentState == InferenceEngine.State.Ready) { "Локальная модель не загружена." }
         val result = withContext(Dispatchers.IO) {
             NativeLlamaBridge.nativeGenerate(
-                "Ты — PVA, локальный ИИ-помощник. Отвечай на языке пользователя, ясно и по существу. Если не знаешь ответа, честно скажи об этом.\n\nПользователь: ${request.prompt}\nАссистент:",
+                "Ты — PVA, локальный ИИ-помощник. Отвечай на языке пользователя, ясно и по существу. Если не знаешь ответа, честно скажи об этом.\n\nПользователь: ${request.prompt.takeLast(2600)}\nАссистент:",
                 request.maxTokens,
                 request.temperature
             )
