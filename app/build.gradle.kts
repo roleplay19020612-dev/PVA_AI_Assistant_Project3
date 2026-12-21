@@ -13,8 +13,11 @@ android {
         targetSdk = 35
         versionCode = 19
         versionName = "1.2.7-dev"
+        ndkVersion = "27.1.12297006"
+        externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }
     buildFeatures { compose = true }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
