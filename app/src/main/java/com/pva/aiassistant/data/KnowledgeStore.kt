@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-/** Separate, local knowledge store. Nothing is promoted here automatically. */
+/** Local knowledge and memory store with explicit update and delete operations. */
 class KnowledgeStore(context: Context) : SQLiteOpenHelper(context, "pva_knowledge.db", null, 1) {
     data class Entry(val id: Long, val title: String, val content: String, val source: String, val createdAt: Long)
 
