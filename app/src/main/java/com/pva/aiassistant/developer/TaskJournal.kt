@@ -95,6 +95,6 @@ class TaskJournal(context: Context) : SQLiteOpenHelper(context, "pva_task_journa
     }
 
     companion object {
-        private val TASK_STATES = setOf("planned", "approved", "running", "succeeded", "failed", "cancelled")
+        private val TASK_STATES = setOf("planned", "approved", "running", "partial", "succeeded", "failed", "cancelled")
     }
 }
