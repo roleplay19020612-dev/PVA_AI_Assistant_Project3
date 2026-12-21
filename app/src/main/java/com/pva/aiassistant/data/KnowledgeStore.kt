@@ -28,7 +28,7 @@ class KnowledgeStore(context: Context) : SQLiteOpenHelper(context, "pva_knowledg
 
     @Synchronized fun all(): List<Entry> {
         val result = mutableListOf<Entry>()
-        readableDatabase.query("knowledge", arrayOf("id", "title", "content", "source", "created_at"), null, null, null, null, "id DESC").use { c ->
+        readableDatabase.query("knowledge", arrayOf("id", "title", "content", "source", "created_at"), null, null, null, null, "created_at DESC, id DESC").use { c ->
             while (c.moveToNext()) result += Entry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4))
         }
         return result
@@ -40,6 +40,7 @@ class KnowledgeStore(context: Context) : SQLiteOpenHelper(context, "pva_knowledg
         val values = ContentValues().apply {
             put("title", title.trim())
             put("content", content.trim())
+            put("created_at", System.currentTimeMillis())
         }
         return writableDatabase.update("knowledge", values, "id=?", arrayOf(id.toString()))
     }
