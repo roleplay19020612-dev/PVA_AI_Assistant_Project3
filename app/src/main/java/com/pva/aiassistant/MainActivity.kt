@@ -307,7 +307,7 @@ class MainActivity : ComponentActivity() {
                                                 } else null
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
                                                     val durableMemory = withContext(Dispatchers.IO) {
-                                                        knowledge.all().filter { it.source == "memory:auto" }.take(12).asReversed()
+                                                        if (autoMemoryEnabled) knowledge.all().filter { it.source == "memory:auto" }.take(12).asReversed() else emptyList()
                                                     }
                                                     val memoryContext = durableMemory.joinToString("\n") { "- ${it.content}" }
                                                     val retrievedKnowledge = withContext(Dispatchers.IO) {
@@ -682,7 +682,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Автоматическая память", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("Сохранять только явные устойчивые предпочтения и правила. Чувствительные данные блокируются.", color = Muted, fontSize = 11.sp)
+                                    Text("Сохранять и использовать только явные устойчивые предпочтения и правила. Чувствительные данные блокируются.", color = Muted, fontSize = 11.sp)
                                 }
                                 Switch(checked = autoMemoryEnabled, onCheckedChange = { value ->
                                     autoMemoryEnabled = value
