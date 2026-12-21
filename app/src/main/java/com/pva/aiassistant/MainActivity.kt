@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
     var input by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    var editingMemoryId by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -274,7 +275,8 @@ class MainActivity : ComponentActivity() {
                                                 val memoryCandidate = MemoryPolicy.candidate(question)
                                                 if (memoryCandidate != null) withContext(Dispatchers.IO) {
                                                     val memoryTitle = "Автопамять: предпочтение или правило"
-                                                    if (!knowledge.contains(memoryTitle, memoryCandidate)) {
+                                                    val duplicate = knowledge.findAutoMemoryDuplicate(memoryCandidate)
+                                                    if (duplicate == null) {
                                                         knowledge.save(memoryTitle, memoryCandidate, "memory:auto")
                                                     }
                                                 }
@@ -345,9 +347,42 @@ class MainActivity : ComponentActivity() {
                         Text("Локальная база знаний", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Название") })
                         OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), label = { Text("Проверенное знание") }, minLines = 3)
-                        Button(onClick = { if (title.isNotBlank() && body.isNotBlank()) { knowledge.save(title, body); entries = knowledge.all(); title = ""; body = ""; notice = "Знание сохранено локально" } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить знание") }
+                        Button(onClick = {
+                            if (title.isNotBlank() && body.isNotBlank()) {
+                                val id = editingMemoryId
+                                if (id == null) knowledge.save(title, body)
+                                else knowledge.update(id, title, body)
+                                entries = knowledge.all()
+                                title = ""; body = ""; editingMemoryId = null
+                                notice = if (id == null) "Знание сохранено локально" else "Запись памяти обновлена"
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (editingMemoryId == null) "Сохранить знание" else "Сохранить изменения")
+                        }
+                        if (editingMemoryId != null) {
+                            TextButton(onClick = { editingMemoryId = null; title = ""; body = "" }) { Text("Отменить изменение") }
+                        }
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Поиск по знаниям") }, singleLine = true)
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(entries.filter { query.isBlank() || (it.title + " " + it.content + " " + it.source).contains(query, true) }, key = { it.id }) { e -> Surface(color = Panel, shape = RoundedCornerShape(12.dp)) { Column(Modifier.fillMaxWidth().padding(12.dp)) { Text(e.title, color = Cyan, fontWeight = FontWeight.Bold); Text(e.content, color = Color.White); Text("Источник: ${e.source}", color = Muted, fontSize = 11.sp) } } } }
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(entries.filter { query.isBlank() || (it.title + " " + it.content + " " + it.source).contains(query, true) }, key = { it.id }) { e ->
+                                Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(e.title, color = Cyan, fontWeight = FontWeight.Bold)
+                                        Text(e.content, color = Color.White)
+                                        Text(if (e.source == "memory:auto") "Причина сохранения: распознано устойчивое предпочтение или явное правило." else "Источник: ${e.source}", color = Muted, fontSize = 11.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = { editingMemoryId = e.id; title = e.title; body = e.content }) { Text("Изменить") }
+                                            TextButton(onClick = {
+                                                knowledge.delete(e.id)
+                                                entries = knowledge.all()
+                                                if (editingMemoryId == e.id) { editingMemoryId = null; title = ""; body = "" }
+                                                notice = "Запись памяти удалена"
+                                            }) { Text("Удалить", color = Color(0xFFFF8A8A)) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Text("Автопамять сохраняет только устойчивые безопасные предпочтения и явные правила. Секреты, чувствительные данные и разовые запросы не сохраняются.", color = Muted, fontSize = 11.sp)
                     }
                 }
