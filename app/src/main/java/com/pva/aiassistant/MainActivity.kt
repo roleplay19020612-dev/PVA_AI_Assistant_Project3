@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.pva.aiassistant.data.ChatStore
 import com.pva.aiassistant.data.GgufModelManager
+import com.pva.aiassistant.data.NativeInferenceEngine
+import com.pva.aiassistant.data.InferenceEngine
+import kotlinx.coroutines.flow.first
 import com.pva.aiassistant.data.KnowledgeStore
 import com.pva.aiassistant.data.LanguageAssistant
 import com.pva.aiassistant.data.ReasoningEngine
@@ -75,6 +78,7 @@ class MainActivity : ComponentActivity() {
     val knowledge = remember { KnowledgeStore(context).also { LanguageAssistant.seedKnowledge(it) } }
     val journal = remember { TaskJournal(context) }
     val modelManager = remember { GgufModelManager(context) }
+    val inferenceEngine = remember { NativeInferenceEngine() }
     val fileVault = remember { FileVault(java.io.File(context.filesDir, "pva_vault")) }
     val fileIndex = remember { FileIndexStore(context) }
     var vaultFiles by remember { mutableStateOf(fileVault.listFiles()) }
@@ -123,13 +127,20 @@ class MainActivity : ComponentActivity() {
     var sourceLanguage by remember { mutableStateOf("ru") }
     var targetLanguage by remember { mutableStateOf("en") }
     val voice = remember { VoiceController(context, { recognized -> if (selected == "Игры и истории") gameInput = recognized else input = recognized }, { voiceState = it }, voiceProfileStore.load()) }
-    DisposableEffect(Unit) { onDispose { voice.close(); store.close(); knowledge.close(); journal.close(); fileIndex.close(); gameStats.close(); storyStore.close() } }
+    DisposableEffect(Unit) { onDispose { voice.close(); inferenceEngine.unload(); store.close(); knowledge.close(); journal.close(); fileIndex.close(); gameStats.close(); storyStore.close() } }
+    LaunchedEffect(modelInfo?.path) {
+        val path = modelInfo?.path
+        if (!path.isNullOrBlank() && inferenceEngine.state() != InferenceEngine.State.Ready) {
+            val loaded = inferenceEngine.loadModel(path)
+            notice = loaded.fold({ "Локальная модель llama.cpp загружена и готова к ответам." }, { "Ошибка запуска модели: ${it.message}" })
+        }
+    }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             importingModel = true
             scope.launch {
                 val result = withContext(Dispatchers.IO) { runCatching { modelManager.import(uri) } }
-                result.onSuccess { modelInfo = it; notice = "GGUF проверен и сохранён. Движок запуска ещё не подключён." }
+                result.onSuccess { modelInfo = it; notice = "GGUF проверен и сохранён. Подготавливаю локальный движок llama.cpp…" }
                     .onFailure { notice = "Импорт модели не выполнен: ${it.message ?: "ошибка"}" }
                 importingModel = false
             }
@@ -249,7 +260,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Surface(color = Color(0xEE0B1025), shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)) {
                         Column(Modifier.padding(12.dp)) {
-                            Text(if (thinking) "PVA анализирует вопрос и проверяет доступные источники…" else "Диалог + прозрачный анализ · нейросетевая модель ещё не подключена.", color = Muted, fontSize = 11.sp)
+                            Text(if (thinking) "PVA обрабатывает запрос…" else if (inferenceEngine.state() == InferenceEngine.State.Ready) "Локальная модель llama.cpp · ARM64" else "Локальный движок недоступен · используется проверочный режим без генерации ИИ.", color = Muted, fontSize = 11.sp)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Написать сообщение…", color = Muted) }, maxLines = 4, shape = RoundedCornerShape(20.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF39466B), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
                                 IconButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.listen() else permission.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.size(46.dp).background(Color(0xFF272052), CircleShape)) { Icon(Icons.Default.Mic, "Голосовой ввод", tint = Cyan) }
@@ -261,6 +272,11 @@ class MainActivity : ComponentActivity() {
                                             try {
                                                 val priorHistory = messages.filter { it.role == "user" || it.role == "assistant" }.dropLast(1)
                                                 val contextualQuestion = ReasoningEngine.contextualize(question, priorHistory)
+                                                if (inferenceEngine.state() == InferenceEngine.State.Ready) {
+                                                    val generated = inferenceEngine.generate(InferenceEngine.Request(contextualQuestion, maxTokens = 512)).first()
+                                                    store.add("assistant", generated)
+                                                    journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded")
+                                                } else {
                                                 val plan = ReasoningEngine.plan(contextualQuestion)
                                                 val web = if (plan.needsWeb) withContext(Dispatchers.IO) {
                                                     runCatching { WebResearcher.search(contextualQuestion) }.getOrNull()
@@ -282,6 +298,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 store.add("assistant", answer)
                                                 journal.record("Анализ и ответ", question.take(300), if (plan.needsWeb && web == null) "partial" else "succeeded")
+                                                }
                                             } catch (e: Exception) {
                                                 val safeMessage = e.message?.take(180) ?: "неизвестная ошибка"
                                                 store.add("assistant", "Не удалось обработать запрос: $safeMessage. Попробуйте ещё раз.")
@@ -337,7 +354,7 @@ class MainActivity : ComponentActivity() {
                 "Модель и ресурсы" -> {
                     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Локальная языковая модель", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Text("Подготовлен безопасный импорт GGUF через системный выбор файлов. Модель хранится в закрытой папке приложения; исходный файл не запускается.", color = Muted, fontSize = 12.sp)
+                        Text("Импорт GGUF и локальная генерация через llama.cpp (ARM64). Модель хранится в закрытой папке приложения.", color = Muted, fontSize = 12.sp)
                         Button(onClick = { modelPicker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*")) }, enabled = !importingModel, modifier = Modifier.fillMaxWidth()) {
                             Text(if (importingModel) "Проверка и копирование…" else "Выбрать GGUF-модель")
                         }
@@ -358,7 +375,7 @@ class MainActivity : ComponentActivity() {
                                 Text("Модель пока не выбрана. Импорт проверяет сигнатуру GGUF, версию, свободное место и контрольную сумму.", color = Muted, modifier = Modifier.padding(14.dp))
                             }
                         }
-                        Text("Важно: импорт файла ещё не означает, что модель может отвечать. Для запуска нужен собранный ARM64 inference runtime llama.cpp и проверка совместимости/памяти телефона.", color = Muted, fontSize = 12.sp)
+                        Text("Состояние движка: ${when (val state = inferenceEngine.state()) { InferenceEngine.State.NotInstalled -> "не загружен"; InferenceEngine.State.Loading -> "загрузка модели…"; InferenceEngine.State.Ready -> "готов"; is InferenceEngine.State.Failed -> "ошибка: ${state.reason}" }}. Для запуска нужна совместимая GGUF-модель и достаточный объём оперативной памяти.", color = Muted, fontSize = 12.sp)
                     }
                 }
                 "Интернет и источники" -> {
