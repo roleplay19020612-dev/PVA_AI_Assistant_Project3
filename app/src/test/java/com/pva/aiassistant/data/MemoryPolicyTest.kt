@@ -25,6 +25,13 @@ class MemoryPolicyTest {
         assertNull(MemoryPolicy.candidate("Найди мне погоду на завтра."))
         assertNull(MemoryPolicy.candidate("Сколько стоит этот телефон?"))
     }
+    @Test fun detectsPreferenceDimensionsForConflictReplacement() {
+        assertEquals("language:response", MemoryPolicy.conflictKey("Всегда отвечай по-русски."))
+        assertEquals("language:response", MemoryPolicy.conflictKey("Всегда отвечай по-английски."))
+        assertEquals("style:length", MemoryPolicy.conflictKey("Всегда объясняй подробно."))
+        assertNull(MemoryPolicy.conflictKey("Запомни название моего проекта."))
+    }
+
     @Test fun systemInstructionsUseRealLineBreaks() {
         val instructions = MemoryPolicy.systemInstructions()
         assertTrue(instructions.contains("\n- Считай заголовки"))
