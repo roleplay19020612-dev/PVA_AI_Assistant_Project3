@@ -2,6 +2,7 @@ package com.pva.aiassistant
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
     val appPreferences = remember { context.getSharedPreferences("pva_settings", Context.MODE_PRIVATE) }
     var autoMemoryEnabled by remember { mutableStateOf(appPreferences.getBoolean("automatic_memory", true)) }
     var webSearchEnabled by remember { mutableStateOf(appPreferences.getBoolean("web_search", true)) }
+    var autoSpeakResponses by remember { mutableStateOf(appPreferences.getBoolean("speak_ai_replies", false)) }
     val store = remember { ChatStore(context) }
     val knowledge = remember { KnowledgeStore(context).also { LanguageAssistant.seedKnowledge(it) } }
     val journal = remember { TaskJournal(context) }
@@ -355,6 +357,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                                     val modelPrompt = promptParts.joinToString("\n\n")
                                                     val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
                                                     store.add("assistant", generated)
+                                                    if (autoSpeakResponses) voice.speak(generated)
                                                     journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded")
                                                 } else {
                                                 val local = withContext(Dispatchers.IO) { knowledge.all() }
@@ -373,11 +376,14 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                                     append("\n\nПримечание: нейросетевая языковая модель пока не подключена; это прозрачный поисково-аналитический режим.")
                                                 }
                                                 store.add("assistant", answer)
+                                                if (autoSpeakResponses) voice.speak(answer)
                                                 journal.record("Анализ и ответ", question.take(300), if (plan.needsWeb && web == null) "partial" else "succeeded")
                                                 }
                                             } catch (e: Exception) {
                                                 val safeMessage = e.message?.take(180) ?: "неизвестная ошибка"
-                                                store.add("assistant", "Не удалось обработать запрос: $safeMessage. Попробуйте ещё раз.")
+                                                val errorReply = "Не удалось обработать запрос: $safeMessage. Попробуйте ещё раз."
+                                                store.add("assistant", errorReply)
+                                                if (autoSpeakResponses) voice.speak(errorReply)
                                                 journal.record("Ошибка обработки диалога", safeMessage, "failed")
                                             } finally {
                                                 messages = store.all(); tasks = journal.all(); thinking = false
@@ -727,6 +733,23 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                             }
                         }
                         Text("Модель: ${if (inferenceEngine.state() == InferenceEngine.State.Ready) "локальная модель загружена" else "локальная модель не готова"}", color = Cyan)
+                        Surface(color = Panel, shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Озвучивать ответы ИИ", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Автоматически читать вслух новые ответы в чате. Можно повторить ответ или остановить воспроизведение.", color = Muted, fontSize = 11.sp)
+                                }
+                                Switch(checked = autoSpeakResponses, onCheckedChange = { enabled ->
+                                    autoSpeakResponses = enabled
+                                    appPreferences.edit().putBoolean("speak_ai_replies", enabled).apply()
+                                    if (!enabled) voice.stopSpeaking()
+                                })
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { voice.speak("Проверка озвучивания ответов PVA.") }) { Text("Проверить голос") }
+                            OutlinedButton(onClick = { voice.stopSpeaking() }) { Text("Остановить озвучивание") }
+                        }
                         Text("История чатов, база знаний и импортированные файлы хранятся локально в приложении. Очистка автоматической памяти не удаляет ручные знания.", color = Muted, fontSize = 12.sp)
                     }
                 }
