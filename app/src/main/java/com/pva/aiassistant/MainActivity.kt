@@ -33,6 +33,7 @@ import com.pva.aiassistant.data.NativeInferenceEngine
 import com.pva.aiassistant.data.InferenceEngine
 import kotlinx.coroutines.flow.first
 import com.pva.aiassistant.data.KnowledgeStore
+import com.pva.aiassistant.data.MemoryPolicy
 import com.pva.aiassistant.data.LanguageAssistant
 import com.pva.aiassistant.data.ReasoningEngine
 import com.pva.aiassistant.data.WebResearcher
@@ -270,6 +271,14 @@ class MainActivity : ComponentActivity() {
                                         store.add("user", question); messages = store.all(); input = ""; thinking = true
                                         scope.launch {
                                             try {
+                                                val memoryCandidate = MemoryPolicy.candidate(question)
+                                                if (memoryCandidate != null) withContext(Dispatchers.IO) {
+                                                    val memoryTitle = "Автопамять: предпочтение или правило"
+                                                    if (!knowledge.contains(memoryTitle, memoryCandidate)) {
+                                                        knowledge.save(memoryTitle, memoryCandidate, "memory:auto")
+                                                    }
+                                                }
+                                                if (memoryCandidate != null) entries = withContext(Dispatchers.IO) { knowledge.all() }
                                                 val priorHistory = messages.filter { it.role == "user" || it.role == "assistant" }.dropLast(1)
                                                 val contextualQuestion = ReasoningEngine.contextualize(question, priorHistory)
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
