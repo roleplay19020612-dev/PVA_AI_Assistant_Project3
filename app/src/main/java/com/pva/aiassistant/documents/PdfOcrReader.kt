@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
@@ -32,6 +31,7 @@ class PdfOcrReader(
             ?: throw IllegalArgumentException("Не удалось открыть PDF для OCR")
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val output = StringBuilder()
+        var processedPages = 0
         try {
             descriptor.use { pfd ->
                 PdfRenderer(pfd).use { renderer ->
@@ -40,6 +40,7 @@ class PdfOcrReader(
                     }
                     for (index in 0 until renderer.pageCount) {
                         renderer.openPage(index).use { page ->
+                            processedPages++
                             val scale = (maxDimension.toFloat() / max(page.width, page.height)).coerceAtMost(1f)
                             val width = (page.width * scale).toInt().coerceAtLeast(1)
                             val height = (page.height * scale).toInt().coerceAtLeast(1)
@@ -48,8 +49,8 @@ class PdfOcrReader(
                                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                                 val text = recognize(recognizer, bitmap)
                                 if (text.isNotBlank()) {
-                                    if (output.isNotEmpty()) output.append("\\n\\n")
-                                    output.append("[Страница ${index + 1}]\\n").append(text)
+                                    if (output.isNotEmpty()) output.append("\n\n")
+                                    output.append("[Страница ${index + 1}]\n").append(text)
                                     require(output.length <= maxChars) { "Результат OCR превышает лимит текста" }
                                 }
                             } finally {
@@ -59,7 +60,8 @@ class PdfOcrReader(
                     }
                 }
             }
-            return Result(output.toString(), maxPages)
+            require(output.isNotBlank()) { "OCR не обнаружил читаемого текста на страницах PDF" }
+            return Result(output.toString(), processedPages)
         } finally {
             recognizer.close()
         }
@@ -76,5 +78,5 @@ class PdfOcrReader(
                 }
         }
 
-    data class Result(val text: String, val configuredPageLimit: Int)
+    data class Result(val text: String, val pagesProcessed: Int)
 }
