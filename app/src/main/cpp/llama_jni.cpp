@@ -46,7 +46,7 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jcla
     g_vocab = llama_model_get_vocab(g_model);
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = CONTEXT_SIZE;
-    context_params.n_batch = 512;
+    context_params.n_batch = CONTEXT_SIZE;
     context_params.n_threads = std::max(1, (int) std::thread::hardware_concurrency() - 1);
     context_params.n_threads_batch = context_params.n_threads;
     g_context = llama_init_from_model(g_model, context_params);
@@ -90,15 +90,10 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeGenerate(
 
     llama_kv_cache_clear(g_context);
     std::string output;
-    int position = 0;
-    while (position < token_count) {
-        const int count = std::min(512, token_count - position);
-        llama_batch batch = llama_batch_get_one(tokens.data() + position, count);
-        if (llama_decode(g_context, batch) != 0) {
-            llama_sampler_free(g_sampler); g_sampler = nullptr;
-            return env->NewStringUTF("ОШИБКА: llama.cpp не смог обработать входной текст.");
-        }
-        position += count;
+    llama_batch prompt_batch = llama_batch_get_one(tokens.data(), token_count);
+    if (llama_decode(g_context, prompt_batch) != 0) {
+        llama_sampler_free(g_sampler); g_sampler = nullptr;
+        return env->NewStringUTF("ОШИБКА: llama.cpp не смог обработать входной текст.");
     }
 
     for (int i = 0; i < std::clamp((int) max_tokens, 1, 1024); ++i) {
