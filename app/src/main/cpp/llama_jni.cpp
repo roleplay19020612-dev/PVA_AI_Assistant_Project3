@@ -15,20 +15,23 @@ llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
 llama_sampler * g_sampler = nullptr;
 const llama_vocab * g_vocab = nullptr;
-constexpr int32_t CONTEXT_SIZE = 2048;
+int32_t g_context_size = 2048;
 
 void release_runtime() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     g_vocab = nullptr;
+    g_context_size = 2048;
 }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring model_path) {
+Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring model_path, jint context_tokens, jint threads) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_runtime();
+    if (context_tokens < 512 || context_tokens > 2048 || threads < 1 || threads > 8) return JNI_FALSE;
+    g_context_size = context_tokens;
     const char * path = env->GetStringUTFChars(model_path, nullptr);
     if (!path) return JNI_FALSE;
 
@@ -45,9 +48,9 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeLoad(JNIEnv * env, jobj
 
     g_vocab = llama_model_get_vocab(g_model);
     llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = CONTEXT_SIZE;
-    context_params.n_batch = CONTEXT_SIZE;
-    context_params.n_threads = std::max(1, (int) std::thread::hardware_concurrency() - 1);
+    context_params.n_ctx = g_context_size;
+    context_params.n_batch = g_context_size;
+    context_params.n_threads = std::clamp((int) threads, 1, 8);
     context_params.n_threads_batch = context_params.n_threads;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
@@ -71,7 +74,7 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeGenerate(
     env->ReleaseStringUTFChars(prompt_value, prompt_chars);
 
     const int32_t token_count = -llama_tokenize(g_vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
-    if (token_count <= 0 || token_count + max_tokens > CONTEXT_SIZE) {
+    if (token_count <= 0 || token_count + max_tokens > g_context_size) {
         return env->NewStringUTF("ОШИБКА: запрос слишком длинный для текущего контекста модели.");
     }
     std::vector<llama_token> tokens(token_count);
