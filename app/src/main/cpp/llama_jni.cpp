@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #define PVA_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "PVA_LLaMA", __VA_ARGS__)
@@ -87,6 +88,7 @@ Java_com_pva_aiassistant_runtime_NativeLlamaBridge_nativeGenerate(
         llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
 
+    llama_kv_cache_clear(g_context);
     std::string output;
     int position = 0;
     while (position < token_count) {
