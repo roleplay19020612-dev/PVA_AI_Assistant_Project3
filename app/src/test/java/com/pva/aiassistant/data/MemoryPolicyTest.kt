@@ -10,6 +10,8 @@ class MemoryPolicyTest {
     }
     @Test fun rejectsSecretsAndSensitiveInformation() {
         assertNull(MemoryPolicy.candidate("Запомни мой пароль от почты: abc123"))
+        assertNull(MemoryPolicy.candidate("Запомни мой API key: abc123"))
+        assertNull(MemoryPolicy.candidate("Запомни мой секретный токен доступа"))
         assertNull(MemoryPolicy.candidate("Запомни мой ИИН 123456789012"))
         assertNull(MemoryPolicy.candidate("Запомни мой диагноз и лекарства"))
     }
