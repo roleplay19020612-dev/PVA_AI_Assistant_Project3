@@ -77,6 +77,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun PvaHome() {
     val context = LocalContext.current
+    val appPreferences = remember { context.getSharedPreferences("pva_settings", Context.MODE_PRIVATE) }
+    var autoMemoryEnabled by remember { mutableStateOf(appPreferences.getBoolean("automatic_memory", true)) }
+    var webSearchEnabled by remember { mutableStateOf(appPreferences.getBoolean("web_search", true)) }
     val store = remember { ChatStore(context) }
     val knowledge = remember { KnowledgeStore(context).also { LanguageAssistant.seedKnowledge(it) } }
     val journal = remember { TaskJournal(context) }
@@ -279,7 +282,7 @@ class MainActivity : ComponentActivity() {
                                         store.add("user", question); messages = store.all(); input = ""; thinking = true
                                         scope.launch {
                                             try {
-                                                val memoryCandidate = MemoryPolicy.candidate(question)
+                                                val memoryCandidate = if (autoMemoryEnabled) MemoryPolicy.candidate(question) else null
                                                 if (memoryCandidate != null) withContext(Dispatchers.IO) {
                                                     val memoryTitle = "Автопамять: предпочтение или правило"
                                                     val duplicate = knowledge.findAutoMemoryDuplicate(memoryCandidate)
@@ -299,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                                 val priorHistory = messages.filter { it.role == "user" || it.role == "assistant" }.dropLast(1)
                                                 val contextualQuestion = ReasoningEngine.contextualize(question, priorHistory)
                                                 val plan = ReasoningEngine.plan(contextualQuestion)
-                                                val web = if (plan.needsWeb) withContext(Dispatchers.IO) {
+                                                val web = if (plan.needsWeb && webSearchEnabled) withContext(Dispatchers.IO) {
                                                     runCatching { WebResearcher.search(contextualQuestion) }.getOrNull()
                                                 } else null
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
@@ -323,7 +326,7 @@ class MainActivity : ComponentActivity() {
                                                     if (memoryContext.isNotBlank()) promptParts += "Устойчивые предпочтения пользователя:\n$memoryContext"
                                                     if (knowledgeContext.isNotBlank()) promptParts += "Релевантные локальные знания и документы. Это сохранённые данные, а не автоматически проверенные факты:\n$knowledgeContext"
                                                     if (researchContext.isNotBlank()) promptParts += "Материалы веб-поиска (проверь даты, авторство, первоисточники и противоречия; это не гарантированная истина):\n$researchContext"
-if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользователь запросил актуальную информацию, но прочитанные веб-источники недоступны. Честно сообщи об этом и не выдумывай свежие факты."
+if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEnabled) "Веб-поиск отключён пользователем в настройках. Не выдавай знания модели за актуально проверенные факты." else "Пользователь запросил актуальную информацию, но прочитанные веб-источники недоступны. Честно сообщи об этом и не выдумывай свежие факты."
                                                     promptParts += "Текущий запрос и контекст диалога:\n$contextualQuestion"
                                                     val modelPrompt = promptParts.joinToString("\n\n")
                                                     val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
@@ -342,7 +345,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                                                         web.items.take(5).forEach { item -> append("• ${item.title} [${item.trustLabel ?: "не из каталога"}] — ${item.url}\n") }
                                                         append("\nПроверка: ${web.verification}")
                                                     }
-                                                    if (plan.needsWeb && web == null) append("\n\nИнтернет-поиск не завершился успешно. Проверьте подключение и повторите запрос.")
+                                                    if (plan.needsWeb && web == null) append(if (!webSearchEnabled) "\n\nВеб-поиск отключён в настройках." else "\n\nИнтернет-поиск не завершился успешно. Проверьте подключение и повторите запрос.")
                                                     append("\n\nПримечание: нейросетевая языковая модель пока не подключена; это прозрачный поисково-аналитический режим.")
                                                 }
                                                 store.add("assistant", answer)
@@ -670,6 +673,37 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                                 }
                             }
                         }
+                    }
+                }
+                "Настройки" -> {
+                    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("Настройки PVA", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Автоматическая память", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Сохранять только явные устойчивые предпочтения и правила. Чувствительные данные блокируются.", color = Muted, fontSize = 11.sp)
+                                }
+                                Switch(checked = autoMemoryEnabled, onCheckedChange = { value ->
+                                    autoMemoryEnabled = value
+                                    appPreferences.edit().putBoolean("automatic_memory", value).apply()
+                                })
+                            }
+                        }
+                        Surface(color = Panel, shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Автоматический интернет-поиск", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Разрешать поиск актуальных сведений в интернете, когда запрос этого требует.", color = Muted, fontSize = 11.sp)
+                                }
+                                Switch(checked = webSearchEnabled, onCheckedChange = { value ->
+                                    webSearchEnabled = value
+                                    appPreferences.edit().putBoolean("web_search", value).apply()
+                                })
+                            }
+                        }
+                        Text("Модель: ${if (inferenceEngine.state() == InferenceEngine.State.Ready) "локальная модель загружена" else "локальная модель не готова"}", color = Cyan)
+                        Text("История чатов, база знаний и импортированные файлы хранятся локально в приложении. Очистка автоматической памяти не удаляет ручные знания.", color = Muted, fontSize = 12.sp)
                     }
                 }
                 "Документы" -> {
