@@ -8,6 +8,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -47,14 +49,15 @@ class PdfOcrReader(
                             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                             try {
                                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                val text = recognize(recognizer, bitmap)
+                                val text = withContext(NonCancellable) { recognize(recognizer, bitmap) }
                                 if (text.isNotBlank()) {
                                     if (output.isNotEmpty()) output.append("\n\n")
                                     output.append("[Страница ${index + 1}]\n").append(text)
                                     require(output.length <= maxChars) { "Результат OCR превышает лимит текста" }
                                 }
-                            } finally {
+                            } catch (error: Exception) {
                                 bitmap.recycle()
+                                throw error
                             }
                         }
                     }
@@ -69,13 +72,23 @@ class PdfOcrReader(
 
     private suspend fun recognize(recognizer: TextRecognizer, bitmap: Bitmap): String =
         suspendCancellableCoroutine { continuation ->
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                .addOnSuccessListener { result ->
-                    if (continuation.isActive) continuation.resume(result.text)
-                }
-                .addOnFailureListener { error ->
-                    if (continuation.isActive) continuation.resumeWithException(error)
-                }
+            val task = try {
+                recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            } catch (error: Exception) {
+                bitmap.recycle()
+                if (continuation.isActive) continuation.resumeWithException(error)
+                return@suspendCancellableCoroutine
+            }
+            task.addOnSuccessListener { result ->
+                bitmap.recycle()
+                if (continuation.isActive) continuation.resume(result.text)
+            }.addOnFailureListener { error ->
+                bitmap.recycle()
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }.addOnCanceledListener {
+                bitmap.recycle()
+                if (continuation.isActive) continuation.cancel()
+            }
         }
 
     data class Result(val text: String, val pagesProcessed: Int)
