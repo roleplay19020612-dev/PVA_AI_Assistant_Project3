@@ -679,7 +679,8 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                 val ids = entries.filter { it.source == "memory:auto" }.map { it.id }
                 ids.forEach { knowledge.delete(it) }
                 entries = knowledge.all()
-                if (editingMemoryId in ids) { editingMemoryId = null; title = ""; body = "" }
+                val currentEditingId = editingMemoryId
+                if (currentEditingId != null && currentEditingId in ids) { editingMemoryId = null; title = ""; body = "" }
                 confirmClearAutoMemory = false
                 notice = "Автоматическая память очищена"
             }) { Text("Очистить", color = Color(0xFFFF8A8A)) }
