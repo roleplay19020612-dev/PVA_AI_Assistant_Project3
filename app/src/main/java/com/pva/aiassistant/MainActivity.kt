@@ -291,10 +291,10 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                     val memoryContext = durableMemory.joinToString("\n") { "- ${it.content}" }
                                                     val researchContext = web?.items.orEmpty().filter { it.pageText.length >= 180 }.take(4)
-                                                        .joinToString("\n\n") { "Источник: ${it.title} (${it.domain})\\nURL: ${it.url}\\nМетка: ${it.trustLabel ?: "не проверен каталогом"}\\nМатериал: ${it.pageText.take(1100)}" }
+                                                        .joinToString("\n\n") { "Источник: ${it.title} (${it.domain})\nURL: ${it.url}\nМетка: ${it.trustLabel ?: "не проверен каталогом"}\nМатериал: ${it.pageText.take(1100)}" }
                                                     val promptParts = mutableListOf<String>()
                                                     if (memoryContext.isNotBlank()) promptParts += "Устойчивые предпочтения пользователя:\n$memoryContext"
-                                                    if (researchContext.isNotBlank()) promptParts += "Материалы веб-поиска (проверь даты, авторство, первоисточники и противоречия; это не гарантированная истина):\\n$researchContext"
+                                                    if (researchContext.isNotBlank()) promptParts += "Материалы веб-поиска (проверь даты, авторство, первоисточники и противоречия; это не гарантированная истина):\n$researchContext"
                                                     if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользователь запросил актуальную информацию, но прочитанные веб-источники недоступны. Честно сообщи об этом и не выдумывай свежие факты."
                                                     promptParts += "Текущий запрос и контекст диалога:\n$contextualQuestion"
                                                     val modelPrompt = promptParts.joinToString("\n\n")
