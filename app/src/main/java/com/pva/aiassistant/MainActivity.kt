@@ -289,7 +289,7 @@ class MainActivity : ComponentActivity() {
                                                 } else null
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
                                                     val durableMemory = withContext(Dispatchers.IO) {
-                                                        knowledge.all().filter { it.source == "memory:auto" }.takeLast(12)
+                                                        knowledge.all().filter { it.source == "memory:auto" }.take(12).asReversed()
                                                     }
                                                     val memoryContext = durableMemory.joinToString("\n") { "- ${it.content}" }
                                                     val researchContext = web?.items.orEmpty().filter { it.pageText.length >= 180 }.take(4)
