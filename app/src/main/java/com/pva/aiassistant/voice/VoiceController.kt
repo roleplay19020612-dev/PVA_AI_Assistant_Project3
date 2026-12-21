@@ -107,7 +107,30 @@ class VoiceController(
         val clean = text
             .replace(Regex("(?s)```.*?```"), " блок кода ")
             .replace(Regex("https?://\\S+"), " ссылка ")
-            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "${'
+            .replace(Regex("[#*_`>~]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (clean.isEmpty()) return
+        val chunks = mutableListOf<String>()
+        var remaining = clean
+        while (remaining.length > 3500) {
+            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', ';', ':', ' '), 3500)
+            if (cut < 1800) cut = 3500
+            chunks += remaining.substring(0, cut).trim()
+            remaining = remaining.substring(cut).trim()
+        }
+        if (remaining.isNotEmpty()) chunks += remaining
+        chunks.forEachIndexed { index, chunk ->
+            val result = engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "pva_reply_$index")
+            if (result == TextToSpeech.ERROR) reportState("Ошибка запуска синтеза речи")
+        }
+    }
+    fun stopSpeaking() { tts?.stop(); reportState("Озвучивание остановлено") }
+    fun stopListening() { recognizer?.stopListening() }
+    fun close() { recognizer?.destroy(); tts?.stop(); tts?.shutdown(); recognizer = null; tts = null; ready = false }
+}
+}1")
             .replace(Regex("[#*_`>~]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
