@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
     var importing by remember { mutableStateOf(false) }
     var translationInput by remember { mutableStateOf("") }
     var translationOutput by remember { mutableStateOf("") }
+    var translating by remember { mutableStateOf(false) }
     var sourceQuery by remember { mutableStateOf("") }
     var sourceSearching by remember { mutableStateOf(false) }
     var sourceResult by remember { mutableStateOf<WebResearcher.Result?>(null) }
@@ -428,9 +429,32 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                             FilterChip(selected = targetLanguage == lang.code, onClick = { targetLanguage = lang.code }, label = { Text(lang.name) })
                         }
                         OutlinedTextField(translationInput, { translationInput = it }, Modifier.fillMaxWidth(), label = { Text("Текст или фраза") }, minLines = 3)
-                        Button(onClick = { translationOutput = LanguageAssistant.translate(translationInput, sourceLanguage, targetLanguage) }, modifier = Modifier.fillMaxWidth()) { Text("Перевести офлайн") }
+                        Button(onClick = {
+                            val sourceName = LanguageAssistant.languages.firstOrNull { it.code == sourceLanguage }?.name ?: sourceLanguage
+                            val targetName = LanguageAssistant.languages.firstOrNull { it.code == targetLanguage }?.name ?: targetLanguage
+                            if (translationInput.isNotBlank() && !translating) {
+                                translating = true
+                                scope.launch {
+                                    val modelTranslation = if (inferenceEngine.state() == InferenceEngine.State.Ready) {
+                                        runCatching {
+                                            inferenceEngine.generate(InferenceEngine.Request(
+                                                "Переведи текст с языка «$sourceName» на язык «$targetName». Сохрани смысл, имена, числа и форматирование. Верни только перевод без пояснений.\\n\\nТекст:\\n$translationInput",
+                                                maxTokens = 512,
+                                                temperature = 0.2f
+                                            )).first()
+                                        }
+                                    } else null
+                                    translationOutput = modelTranslation?.getOrElse {
+                                        "Ошибка нейросетевого перевода: ${it.message ?: "неизвестная ошибка"}"
+                                    } ?: LanguageAssistant.translate(translationInput, sourceLanguage, targetLanguage)
+                                    translating = false
+                                }
+                            }
+                        }, enabled = translationInput.isNotBlank() && !translating, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (translating) "Перевод…" else if (inferenceEngine.state() == InferenceEngine.State.Ready) "Перевести локальной моделью" else "Перевести по офлайн-словарю")
+                        }
                         if (translationOutput.isNotBlank()) Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text(translationOutput, color = Color.White, modifier = Modifier.padding(14.dp)) }
-                        Text("Сложные предложения, OCR и перевод документов требуют следующих модулей и расширенных языковых пакетов.", color = Muted, fontSize = 11.sp)
+                        Text(if (inferenceEngine.state() == InferenceEngine.State.Ready) "Используется локальная языковая модель. Проверяйте важные переводы." else "Без загруженной модели доступен только словарь знакомых фраз. Полноценный перевод документов ещё не подключён.", color = Muted, fontSize = 11.sp)
                     }
                 }
                 "Модель и ресурсы" -> {
