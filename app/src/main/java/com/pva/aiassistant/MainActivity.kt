@@ -277,7 +277,15 @@ class MainActivity : ComponentActivity() {
                                                     val memoryTitle = "Автопамять: предпочтение или правило"
                                                     val duplicate = knowledge.findAutoMemoryDuplicate(memoryCandidate)
                                                     if (duplicate == null) {
-                                                        knowledge.save(memoryTitle, memoryCandidate, "memory:auto")
+                                                        val key = MemoryPolicy.conflictKey(memoryCandidate)
+                                                        val previous = key?.let { conflictKey ->
+                                                            knowledge.all().firstOrNull {
+                                                                it.source == "memory:auto" &&
+                                                                    MemoryPolicy.conflictKey(it.content) == conflictKey
+                                                            }
+                                                        }
+                                                        if (previous != null) knowledge.update(previous.id, memoryTitle, memoryCandidate)
+                                                        else knowledge.save(memoryTitle, memoryCandidate, "memory:auto")
                                                     }
                                                 }
                                                 if (memoryCandidate != null) entries = withContext(Dispatchers.IO) { knowledge.all() }
