@@ -315,6 +315,7 @@ class MainActivity : ComponentActivity() {
                                 IconButton(onClick = {
                                     val question = input.trim()
                                     if (question.isNotEmpty() && !thinking) {
+                                        voice.stopSpeaking()
                                         store.add("user", question); messages = store.all(); input = ""; thinking = true
                                         scope.launch {
                                             try {
