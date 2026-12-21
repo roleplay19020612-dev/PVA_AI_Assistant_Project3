@@ -573,7 +573,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                         generated.onSuccess { scene ->
                                                             val updatedStory = storySession
-                                                            if (updatedStory?.id == currentStory.id && updatedStory.isActive) {
+                                                            if (updatedStory != null && updatedStory.id == currentStory.id && updatedStory.isActive) {
                                                                 storySession = StoryStudio.appendTurn(updatedStory, "PVA", scene)
                                                                 storyStore.save(storySession!!)
                                                             }
