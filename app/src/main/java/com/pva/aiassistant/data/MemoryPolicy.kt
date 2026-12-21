@@ -22,9 +22,9 @@ object MemoryPolicy {
     )
 
     private val sensitivePatterns = listOf(
-        Regex("""(?i)\\b(?:ул\\.?|улица|проспект|пр-т|переулок|дом|квартира|кв\\.?|почтовый индекс)\\b[^.!?]{0,50}\\d"""),
-        Regex("""(?i)\\b(?:дата рождения|родился|родилась|birth date)\\b"""),
-        Regex("""(?<!\\w)\\+?\\d[\\d ()-]{8,}\\d(?!\\w)""")
+        Regex("""(?i)\b(?:ул\.?|улица|проспект|пр-т|переулок|дом|квартира|кв\.?|почтовый индекс)\b[^.!?]{0,50}\d"""),
+        Regex("""(?i)\b(?:дата рождения|родился|родилась|birth date)\b"""),
+        Regex("""(?<!\w)\+?\d[\d ()-]{8,}\d(?!\w)""")
     )
 
     /** Returns a candidate only for explicit durable instructions/preferences. */
