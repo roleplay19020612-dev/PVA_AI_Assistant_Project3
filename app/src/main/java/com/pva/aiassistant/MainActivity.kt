@@ -281,21 +281,27 @@ class MainActivity : ComponentActivity() {
                                                 if (memoryCandidate != null) entries = withContext(Dispatchers.IO) { knowledge.all() }
                                                 val priorHistory = messages.filter { it.role == "user" || it.role == "assistant" }.dropLast(1)
                                                 val contextualQuestion = ReasoningEngine.contextualize(question, priorHistory)
+                                                val plan = ReasoningEngine.plan(contextualQuestion)
+                                                val web = if (plan.needsWeb) withContext(Dispatchers.IO) {
+                                                    runCatching { WebResearcher.search(contextualQuestion) }.getOrNull()
+                                                } else null
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
                                                     val durableMemory = withContext(Dispatchers.IO) {
                                                         knowledge.all().filter { it.source == "memory:auto" }.takeLast(12)
                                                     }
                                                     val memoryContext = durableMemory.joinToString("\n") { "- ${it.content}" }
-                                                    val modelPrompt = if (memoryContext.isBlank()) contextualQuestion else
-                                                        "Проверенные устойчивые предпочтения и правила пользователя:\n$memoryContext\n\nТекущий запрос и контекст диалога:\n$contextualQuestion"
+                                                    val researchContext = web?.items.orEmpty().filter { it.pageText.length >= 180 }.take(4)
+                                                        .joinToString("\\n\\n") { "Источник: ${it.title} (${it.domain})\\nURL: ${it.url}\\nМетка: ${it.trustLabel ?: "не проверен каталогом"}\\nМатериал: ${it.pageText.take(1100)}" }
+                                                    val promptParts = mutableListOf<String>()
+                                                    if (memoryContext.isNotBlank()) promptParts += "Устойчивые предпочтения пользователя:\\n$memoryContext"
+                                                    if (researchContext.isNotBlank()) promptParts += "Материалы веб-поиска (проверь даты, авторство, первоисточники и противоречия; это не гарантированная истина):\\n$researchContext"
+                                                    if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользователь запросил актуальную информацию, но прочитанные веб-источники недоступны. Честно сообщи об этом и не выдумывай свежие факты."
+                                                    promptParts += "Текущий запрос и контекст диалога:\\n$contextualQuestion"
+                                                    val modelPrompt = promptParts.joinToString("\\n\\n")
                                                     val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
                                                     store.add("assistant", generated)
                                                     journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded")
                                                 } else {
-                                                val plan = ReasoningEngine.plan(contextualQuestion)
-                                                val web = if (plan.needsWeb) withContext(Dispatchers.IO) {
-                                                    runCatching { WebResearcher.search(contextualQuestion) }.getOrNull()
-                                                } else null
                                                 val local = withContext(Dispatchers.IO) { knowledge.all() }
                                                 val assessment = ReasoningEngine.assess(contextualQuestion, local, web)
                                                 val answer = buildString {
