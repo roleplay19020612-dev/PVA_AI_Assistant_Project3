@@ -40,6 +40,18 @@ object MemoryPolicy {
         return text.take(240)
     }
 
+    /** Stable keys allow a new explicit preference to replace an older conflicting one. */
+    fun conflictKey(message: String): String? {
+        val lower = message.lowercase()
+        return when {
+            Regex("""\\b(?:отвечай|пиши|общайся|говори)\\b.*\\bпо[- ](?:русски|английски|казахски|немецки|французски|испански|турецки)\\b""").containsMatchIn(lower) -> "language:response"
+            Regex("""\\b(?:отвечай|пиши|объясняй)\\b.*\\b(?:коротко|кратко|подробно|развёрнуто|развернуто)\\b""").containsMatchIn(lower) -> "style:length"
+            Regex("""\\b(?:отвечай|пиши|общайся)\\b.*\\b(?:вежливо|официально|неформально|дружелюбно)\\b""").containsMatchIn(lower) -> "style:tone"
+            Regex("""\\b(?:оформляй|показывай|представляй)\\b.*\\b(?:списком|таблицей|пунктами)\\b""").containsMatchIn(lower) -> "format:answer"
+            else -> null
+        }
+    }
+
     fun systemInstructions(): String = """
 ПРАВИЛА ПАМЯТИ PVA:
 - Используй историю как контекст, но не превращай каждую реплику в постоянный факт.
