@@ -1,0 +1,33 @@
+# Local IDE and build caches
+.androidide/
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+
+# Build artifacts
+*.apk
+*.aab
+
+# Backups and temporary files
+backups/
+*.tmp
+
+# Signing keys and secrets
+*.jks
+*.keystore
+*.env
+.env
+.env.*
+secrets.properties
+key.properties
+google-services.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backup files and source snapshots
+*.bak
+*.tar.gz
