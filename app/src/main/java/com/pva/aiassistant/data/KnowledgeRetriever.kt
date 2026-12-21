@@ -42,6 +42,20 @@ object KnowledgeRetriever {
     private fun normalize(value: String): String = value.lowercase()
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
+    private val russianSuffixes = listOf(
+        "иями", "ями", "ами", "ого", "ему", "ому", "ыми", "ими", "ее", "ие", "ые",
+        "ая", "яя", "ое", "ов", "ев", "ам", "ям", "ах", "ях", "ом", "ем", "ой",
+        "ый", "ий", "ую", "юю", "а", "я", "ы", "и", "е", "у", "ю", "ь"
+    )
+
+    private fun stem(token: String): String {
+        if (token.any { it in 'а'..'я' || it == 'ё' }) {
+            val suffix = russianSuffixes.firstOrNull { token.endsWith(it) && token.length > it.length + 3 }
+            if (suffix != null) return token.dropLast(suffix.length)
+        }
+        return token
+    }
+
     private fun tokens(value: String): List<String> =
-        Regex("[\\p{L}\\p{N}]{2,}").findAll(value.lowercase()).map { it.value }.toList()
+        Regex("[\\p{L}\\p{N}]{2,}").findAll(value.lowercase()).map { stem(it.value) }.toList()
 }
