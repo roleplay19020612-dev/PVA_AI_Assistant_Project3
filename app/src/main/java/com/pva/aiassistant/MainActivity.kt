@@ -191,7 +191,10 @@ class MainActivity : ComponentActivity() {
                             val extractedText = when (kind) {
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.PDF -> {
                                     val pdf = PdfDocumentReader(context).read(Uri.fromFile(temp))
-                                    if (pdf.likelyScanned) "PDF: ${pdf.pages} стр. Текстовый слой не найден; вероятно, документ является сканом. Для распознавания страниц требуется отдельная OCR-обработка." else pdf.text
+                                    if (pdf.likelyScanned) {
+                                        val ocr = PdfOcrReader(context).read(Uri.fromFile(temp))
+                                        "PDF: ${pdf.pages} стр. Распознано OCR (латиница), страниц: ${ocr.pagesProcessed}.\\n\\n${ocr.text}"
+                                    } else pdf.text
                                 }
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.PNG,
                                 com.pva.aiassistant.files.FileTypeDetector.Kind.JPEG -> ImageOcrReader(context).read(Uri.fromFile(temp))
@@ -626,7 +629,7 @@ class MainActivity : ComponentActivity() {
                 "Документы" -> {
                     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Импорт документов", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Text("TXT, MD, CSV, JSON, XML, DOCX, XLSX, PPTX и PDF (до 32 МиБ). Для PNG/JPEG доступно OCR распознавание латинского текста. Сканированные PDF без текстового слоя пока не распознаются; ZIP проходит только предварительную проверку без распаковки.", color = Muted, fontSize = 12.sp)
+                        Text("TXT, MD, CSV, JSON, XML, DOCX, XLSX, PPTX и PDF (до 32 МиБ). Для PNG/JPEG и сканированных PDF (до 20 страниц) доступно OCR латинского текста. Кириллица пока не поддерживается; ZIP проходит только предварительную проверку без распаковки.", color = Muted, fontSize = 12.sp)
                         Text("Хранилище: ${vaultFiles.size} файлов · ${(vaultUsage.usedBytes / (1024 * 1024))} МиБ из ${(vaultUsage.quotaBytes / (1024 * 1024 * 1024))} ГиБ", color = Cyan, fontSize = 12.sp)
                         Text("Индекс SQLite: ${indexedFiles.size} записей", color = Muted, fontSize = 11.sp)
                         Button(onClick = { documentPicker.launch(arrayOf("*/*")) }, enabled = !importing, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Импорт…" else "Выбрать документ") }
