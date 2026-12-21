@@ -628,7 +628,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
                                 val character = StoryStudio.createCharacter(characterName, characterRole, characterPersonality, "Создан пользователем", characterGoal)
                                 storySession = StoryStudio.createStory(storyTitle, StoryStudio.Genre.ADVENTURE, listOf(character))
                                 storyStore.save(storySession!!)
-                                val welcome = "Карточка истории «$storyTitle» создана. Персонаж ${character.name} сохранён в текущем сеансе. Полноценное автоматическое продолжение сюжета будет подключено вместе с языковой моделью."
+                                val welcome = if (inferenceEngine.state() == InferenceEngine.State.Ready) "История «$storyTitle» создана. Можно выбирать действия — локальная модель будет продолжать сюжет." else "История «$storyTitle» создана и сохраняется. Для автоматического продолжения загрузите совместимую GGUF-модель."
                                 gameLog = gameLog + "PVA: $welcome"; voice.speak(welcome)
                             }.onFailure { notice = it.message ?: "Не удалось создать историю" }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Создать историю и персонажа") }
@@ -669,7 +669,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += "Пользова
             "Создание программ / APK" -> "Журнал задач работает. Безопасное редактирование файлов, запуск Gradle и сборка APK ещё не подключены."
             "Изображения" -> "Генерация изображений требует отдельного движка или сетевого сервиса; пока ничего не генерируется."
             "Перевод и OCR" -> "Доступен начальный офлайн-словарь фраз на 7 языках и OCR для PNG/JPEG на латинице. Полноценный нейросетевой перевод и OCR кириллицы ещё не подключены."
-            "Документы" -> "Импорт поддерживает TXT, MD, CSV, RTF, DOCX, XLSX, PPTX и PDF (до 32 МиБ). Для PNG/JPEG подключено OCR распознавание латинского текста. Сканированные PDF без текстового слоя пока не распознаются; ZIP проходит только предварительную проверку."
+            "Документы" -> "Импорт поддерживает TXT, MD, CSV, RTF, DOCX, XLSX, PPTX и PDF. Для PNG/JPEG и сканированных PDF до 20 страниц подключено OCR латинского текста; кириллица пока не поддерживается. ZIP проходит предварительную проверку без распаковки."
             "Модель и ресурсы" -> "Статус: языковая модель не установлена. Следующий этап — выбрать совместимый GGUF и движок ARM64."
             else -> "Настройки будут активированы после подключения соответствующих модулей."
         }
