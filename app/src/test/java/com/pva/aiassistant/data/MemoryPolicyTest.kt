@@ -19,11 +19,15 @@ class MemoryPolicyTest {
         assertNull(MemoryPolicy.candidate("Запомни мой номер: +7 777 123-45-67"))
         assertNull(MemoryPolicy.candidate("Запомни дату рождения 01.02.1990"))
         assertNull(MemoryPolicy.candidate("Запомни мой диагноз и лекарства"))
+        assertNull(MemoryPolicy.candidate("Запомни, что у меня депрессия"))
+        assertNull(MemoryPolicy.candidate("Запомни мою сексуальную ориентацию"))
     }
     @Test fun rejectsOneOffAndTemporaryRequests() {
         assertNull(MemoryPolicy.candidate("Сегодня отвечай коротко."))
         assertNull(MemoryPolicy.candidate("Найди мне погоду на завтра."))
         assertNull(MemoryPolicy.candidate("Сколько стоит этот телефон?"))
+        assertNull(MemoryPolicy.candidate("Всегда забываю, где оставил ключи."))
+        assertNull(MemoryPolicy.candidate("В будущем у меня будет другая работа."))
     }
     @Test fun detectsPreferenceDimensionsForConflictReplacement() {
         assertEquals("language:response", MemoryPolicy.conflictKey("Всегда отвечай по-русски."))
