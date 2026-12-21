@@ -34,6 +34,7 @@ import com.pva.aiassistant.data.InferenceEngine
 import kotlinx.coroutines.flow.first
 import com.pva.aiassistant.data.KnowledgeStore
 import com.pva.aiassistant.data.MemoryPolicy
+import com.pva.aiassistant.data.KnowledgeRetriever
 import com.pva.aiassistant.data.LanguageAssistant
 import com.pva.aiassistant.data.ReasoningEngine
 import com.pva.aiassistant.data.WebResearcher
@@ -41,6 +42,7 @@ import com.pva.aiassistant.developer.TaskJournal
 import com.pva.aiassistant.files.FileContentReader
 import com.pva.aiassistant.files.OfficeDocumentReader
 import com.pva.aiassistant.documents.PdfDocumentReader
+import com.pva.aiassistant.documents.PdfOcrReader
 import com.pva.aiassistant.documents.ImageOcrReader
 import com.pva.aiassistant.files.FileVault
 import com.pva.aiassistant.files.ZipArchiveInspector
