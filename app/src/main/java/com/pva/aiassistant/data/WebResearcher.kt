@@ -80,9 +80,15 @@ object WebResearcher {
 
     private fun safeDomain(address: String): String? = runCatching {
         val u = URL(address)
-        if (u.protocol != "https" || u.userInfo != null) return null
-        val host = u.host.lowercase().removePrefix("www.")
-        if (host.isBlank() || host == "localhost" || host.endsWith(".local") || host.matches(Regex("(?:\\d{1,3}\\.){3}\\d{1,3}"))) return null
+        if (u.protocol != "https" || u.userInfo != null || (u.port != -1 && u.port != 443)) return null
+        val host = u.host.lowercase().removePrefix("www.").removePrefix("[").removeSuffix("]")
+        // Search results and redirects must never target local names, IP literals or nonstandard ports.
+        if (host.isBlank() || !host.contains('.') || host.contains(':') ||
+            host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+            host.endsWith(".internal") || host.endsWith(".home.arpa") ||
+            host.endsWith(".test") || host.endsWith(".invalid") ||
+            host.matches(Regex("(?:\\d{1,3}\\.){3}\\d{1,3}")) ||
+            host.all { it.isDigit() || it == '.' }) return null
         host
     }.getOrNull()
 
