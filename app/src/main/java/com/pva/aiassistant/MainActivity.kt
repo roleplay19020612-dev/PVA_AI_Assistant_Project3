@@ -285,9 +285,9 @@ class MainActivity : ComponentActivity() {
                                                     val durableMemory = withContext(Dispatchers.IO) {
                                                         knowledge.all().filter { it.source == "memory:auto" }.takeLast(12)
                                                     }
-                                                    val memoryContext = durableMemory.joinToString("\\n") { "- ${it.content}" }
+                                                    val memoryContext = durableMemory.joinToString("\n") { "- ${it.content}" }
                                                     val modelPrompt = if (memoryContext.isBlank()) contextualQuestion else
-                                                        "Проверенные устойчивые предпочтения и правила пользователя:\\n$memoryContext\\n\\nТекущий запрос и контекст диалога:\\n$contextualQuestion"
+                                                        "Проверенные устойчивые предпочтения и правила пользователя:\n$memoryContext\n\nТекущий запрос и контекст диалога:\n$contextualQuestion"
                                                     val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
                                                     store.add("assistant", generated)
                                                     journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded")
