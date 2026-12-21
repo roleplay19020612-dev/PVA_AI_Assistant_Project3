@@ -2,10 +2,15 @@ package com.pva.aiassistant.data
 
 /** Conservative gate for automatic long-term memory. */
 object MemoryPolicy {
-    private val durableSignals = listOf(
-        "запомни", "запоминай", "всегда", "в дальнейшем", "в будущем", "отныне",
-        "предпочитаю", "мне удобнее", "мне нравится", "не используй", "не делай",
-        "пиши по-", "отвечай по-", "для проекта 3", "проект №3", "проект номер 3"
+    private val explicitMemorySignals = listOf("запомни", "запоминай", "сохрани в памяти", "не забывай")
+    private val preferenceSignals = listOf(
+        "предпочитаю", "мне удобнее", "мне нравится", "мне не нравится",
+        "не используй", "не делай", "пиши по-", "отвечай по-",
+        "для проекта 3", "проект №3", "проект номер 3"
+    )
+    private val instructionPatterns = listOf(
+        Regex("""\bвсегда\s+(?:отвечай|пиши|объясняй|используй|учитывай|показывай|указывай|делай|не\s+используй|не\s+делай)\b"""),
+        Regex("""\b(?:в дальнейшем|в будущем|отныне)\s+(?:отвечай|пиши|объясняй|используй|учитывай|показывай|указывай|делай)\b""")
     )
     private val sensitiveSignals = listOf(
         "пароль", "парол", "password", "passphrase", "секрет", "secret", "токен", "token",
@@ -13,8 +18,8 @@ object MemoryPolicy {
         "private key", "private_key", "пин-код", "pin-код", "cvv", "cvc", "номер карты",
         "номер телефона", "phone number", "мой адрес", "адрес:", "home address", "address:", "банковск", "счёт карты", "счет карты", "номер счёта", "номер счета",
         "паспорт", "иин", "удостоверени", "адрес проживания", "домашний адрес", "место проживания",
-        "координат", "широта", "долгота", "медицин", "диагноз", "болезн",
-        "лекарств", "лечение", "анализ крови", "сексуальн", "религи", "политическ"
+        "координат", "широта", "долгота", "медицин", "диагноз", "болезн", "депресс", "психическ", "тревожн", "паническ", "психотерап", "психиатр", "беремен",
+        "лекарств", "лечение", "анализ крови", "сексуальн", "ориентац", "этническ", "национальност", "расов", "религи", "политическ"
     )
     private val temporarySignals = listOf(
         "сегодня", "прямо сейчас", "на этой неделе", "завтра", "через час",
@@ -35,7 +40,9 @@ object MemoryPolicy {
         if (sensitiveSignals.any(lower::contains) || sensitivePatterns.any { it.containsMatchIn(text) }) return null
         if (temporarySignals.any(lower::contains)) return null
         if (text.length < 8 || text.endsWith("?")) return null
-        if (!durableSignals.any(lower::contains)) return null
+        val explicitMemoryRequest = explicitMemorySignals.any(lower::contains)
+        val stablePreference = preferenceSignals.any(lower::contains) || instructionPatterns.any { it.containsMatchIn(lower) }
+        if (!explicitMemoryRequest && !stablePreference) return null
         if (Regex("(https?://|[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}|\\b\\d{10,}\\b)").containsMatchIn(text)) return null
         return text.take(240)
     }
