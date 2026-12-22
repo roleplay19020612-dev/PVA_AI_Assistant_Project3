@@ -670,7 +670,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                             OutlinedButton(onClick = {
                                 val mode = gameEngine.currentMode()?.name
                                 val reply = gameEngine.stop()
-                                if (mode != null) { gameStats.record(mode, reply.score ?: 0); gameResults = gameStats.recent() }
+                                if (mode != null) scope.launch { gameResults = withContext(Dispatchers.IO) { gameStats.record(mode, reply.score ?: 0); gameStats.recent() } }
                                 gameLog = gameLog + "PVA: ${reply.text}"; voice.speak(reply.text)
                             }) { Text("Стоп игра") }
                             Text("Очки: ${gameEngine.score()}", color = Cyan, modifier = Modifier.align(Alignment.CenterVertically))
@@ -693,7 +693,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                         PlayCommandParser.Action.STOP -> {
                                             val mode = gameEngine.currentMode()?.name
                                             val stopped = gameEngine.stop()
-                                            if (mode != null) { gameStats.record(mode, stopped.score ?: 0); gameResults = gameStats.recent() }
+                                            if (mode != null) scope.launch { gameResults = withContext(Dispatchers.IO) { gameStats.record(mode, stopped.score ?: 0); gameStats.recent() } }
                                             stopped
                                         }
                                         PlayCommandParser.Action.NONE -> {
@@ -701,7 +701,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                                 val currentStory = storySession!!
                                                 val continuationPrompt = StoryStudio.buildContinuationPrompt(currentStory, value)
                                                 storySession = StoryStudio.appendTurn(currentStory, "Пользователь", value)
-                                                storyStore.save(storySession!!)
+                                                scope.launch { withContext(Dispatchers.IO) { storyStore.save(storySession!!) } }
                                                 if (inferenceEngine.state() == InferenceEngine.State.Ready) {
                                                     scope.launch {
                                                         val generated = runCatching {
@@ -727,8 +727,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                         }
                                     }
                                     if (reply.finished && command.action == PlayCommandParser.Action.NONE) {
-                                        gameStats.record(activeModeBefore ?: "Игра", reply.score ?: gameEngine.score())
-                                        gameResults = gameStats.recent()
+                                        scope.launch { gameResults = withContext(Dispatchers.IO) { gameStats.record(activeModeBefore ?: "Игра", reply.score ?: gameEngine.score()); gameStats.recent() } }
                                     }
                                     gameLog = gameLog + "PVA: ${reply.text}"
                                     voice.speak(reply.text)
