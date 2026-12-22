@@ -353,9 +353,10 @@ private data class PvaInitialData(
                                     val question = input.trim()
                                     if (question.isNotEmpty() && !thinking) {
                                         voice.stopSpeaking()
-                                        store.add("user", question); messages = store.all(); input = ""; thinking = true
+                                        input = ""; thinking = true
                                         scope.launch {
                                             try {
+                                                messages = withContext(Dispatchers.IO) { store.add("user", question); store.all() }
                                                 val memoryCandidate = if (autoMemoryEnabled) MemoryPolicy.candidate(question) else null
                                                 if (memoryCandidate != null) withContext(Dispatchers.IO) {
                                                     val memoryTitle = "Автопамять: предпочтение или правило"
@@ -404,9 +405,9 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                                     promptParts += "Текущий запрос и контекст диалога:\n$contextualQuestion"
                                                     val modelPrompt = promptParts.joinToString("\n\n")
                                                     val generated = inferenceEngine.generate(InferenceEngine.Request(modelPrompt, maxTokens = 512)).first()
-                                                    store.add("assistant", generated)
+                                                    withContext(Dispatchers.IO) { store.add("assistant", generated) }
                                                     if (autoSpeakResponses) voice.speak(generated)
-                                                    journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded")
+                                                    withContext(Dispatchers.IO) { journal.record("Локальная генерация llama.cpp", question.take(300), "succeeded") }
                                                 } else {
                                                 val local = withContext(Dispatchers.IO) { knowledge.all() }
                                                 val assessment = ReasoningEngine.assess(contextualQuestion, local, web)
@@ -423,18 +424,19 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                                     if (plan.needsWeb && web == null) append(if (!webSearchEnabled) "\n\nВеб-поиск отключён в настройках." else "\n\nИнтернет-поиск не завершился успешно. Проверьте подключение и повторите запрос.")
                                                     append("\n\nПримечание: нейросетевая языковая модель пока не подключена; это прозрачный поисково-аналитический режим.")
                                                 }
-                                                store.add("assistant", answer)
+                                                withContext(Dispatchers.IO) { store.add("assistant", answer) }
                                                 if (autoSpeakResponses) voice.speak(answer)
-                                                journal.record("Анализ и ответ", question.take(300), if (plan.needsWeb && web == null) "partial" else "succeeded")
+                                                withContext(Dispatchers.IO) { journal.record("Анализ и ответ", question.take(300), if (plan.needsWeb && web == null) "partial" else "succeeded") }
                                                 }
                                             } catch (e: Exception) {
                                                 val safeMessage = e.message?.take(180) ?: "неизвестная ошибка"
                                                 val errorReply = "Не удалось обработать запрос: $safeMessage. Попробуйте ещё раз."
-                                                store.add("assistant", errorReply)
+                                                withContext(Dispatchers.IO) { store.add("assistant", errorReply) }
                                                 if (autoSpeakResponses) voice.speak(errorReply)
-                                                journal.record("Ошибка обработки диалога", safeMessage, "failed")
+                                                withContext(Dispatchers.IO) { journal.record("Ошибка обработки диалога", safeMessage, "failed") }
                                             } finally {
-                                                messages = store.all(); tasks = journal.all(); thinking = false
+                                                val refreshed = withContext(Dispatchers.IO) { store.all() to journal.all() }
+                                                messages = refreshed.first; tasks = refreshed.second; thinking = false
                                             }
                                         }
                                     }
