@@ -105,9 +105,9 @@ class VoiceController(
         val engine = tts ?: return
         if (!ready) { reportState("Синтез речи ещё загружается"); return }
         val clean = text
-            .replace(Regex("(?s)\\x60\\x60\\x60.*?\\x60\\x60\\x60"), " блок кода ")
+            .replace(Regex("(?s)\\x60{3}.*?\\x60{3}"), " блок кода ")
             .replace(Regex("https?://\\\\S+"), " ссылка ")
-            .replace(Regex("\\\\[([^]]+)]\\\\([^)]+\\\\)"), "\${'$'}1")
+            .replace(Regex("\\\\[([^]]+)]\\\\([^)]+\\\\)"), "${'$'}1")
             .replace(Regex("[#*_\\x60>~]"), " ")
             .replace(Regex("\\\\s+"), " ")
             .trim()
@@ -122,21 +122,12 @@ class VoiceController(
         }
         if (remaining.isNotEmpty()) chunks += remaining
         chunks.forEachIndexed { index, chunk ->
-            val result = engine.speak(
-                chunk,
-                if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
-                null,
-                "pva_reply_$index"
-            )
+            val result = engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "pva_reply_$index")
             if (result == TextToSpeech.ERROR) reportState("Ошибка запуска синтеза речи")
         }
     }
 
-    fun stopSpeaking() {
-        tts?.stop()
-        reportState("Озвучивание остановлено")
-    }
-
+    fun stopSpeaking() { tts?.stop(); reportState("Озвучивание остановлено") }
     fun stopListening() { recognizer?.stopListening() }
 
     fun close() {
