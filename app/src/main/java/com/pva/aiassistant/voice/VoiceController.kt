@@ -25,11 +25,25 @@ class VoiceController(
     private var tts: TextToSpeech? = null
     private var voiceProfile = profile.validated()
     private var ready = false
+    @Volatile private var closed = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun reportState(message: String) {
-        if (Looper.myLooper() == Looper.getMainLooper()) onState(message)
-        else mainHandler.post { onState(message) }
+        if (closed) return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!closed) onState(message)
+        } else {
+            mainHandler.post { if (!closed) onState(message) }
+        }
+    }
+
+    private fun reportText(text: String) {
+        if (closed) return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!closed) onText(text)
+        } else {
+            mainHandler.post { if (!closed) onText(text) }
+        }
     }
 
     init {
@@ -44,7 +58,7 @@ class VoiceController(
                     override fun onError(error: Int) { reportState("Распознавание недоступно (код $error)") }
                     override fun onResults(results: Bundle?) {
                         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) onText(text)
+                        if (!text.isNullOrBlank()) reportText(text)
                         reportState("Готов")
                     }
                     override fun onPartialResults(partialResults: Bundle?) {}
@@ -53,7 +67,7 @@ class VoiceController(
             }
         }
         tts = TextToSpeech(appContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
+            if (!closed && status == TextToSpeech.SUCCESS) {
                 ready = true
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { reportState("Озвучиваю ответ…") }
@@ -62,11 +76,15 @@ class VoiceController(
                 })
                 applyProfile()
                 reportState("Голосовой помощник готов")
-            } else reportState("Синтез речи недоступен")
+            } else if (!closed) reportState("Синтез речи недоступен")
         }
     }
 
-    fun updateProfile(profile: VoiceProfile) { voiceProfile = profile.validated(); if (ready) applyProfile() }
+    fun updateProfile(profile: VoiceProfile) {
+        if (closed) return
+        voiceProfile = profile.validated()
+        if (ready) applyProfile()
+    }
 
     private fun applyProfile() {
         val engine = tts ?: return
@@ -92,6 +110,7 @@ class VoiceController(
     }
 
     fun listen() {
+        if (closed) return
         val r = recognizer ?: run { reportState("Распознавание речи не поддерживается"); return }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -102,6 +121,7 @@ class VoiceController(
     }
 
     fun speak(text: String) {
+        if (closed) return
         val engine = tts ?: return
         if (!ready) { reportState("Синтез речи ещё загружается"); return }
         val clean = text
@@ -127,10 +147,19 @@ class VoiceController(
         }
     }
 
-    fun stopSpeaking() { tts?.stop(); reportState("Озвучивание остановлено") }
-    fun stopListening() { recognizer?.stopListening() }
+    fun stopSpeaking() {
+        if (closed) return
+        tts?.stop()
+        reportState("Озвучивание остановлено")
+    }
 
-    fun close() {
+    fun stopListening() {
+        if (!closed) recognizer?.stopListening()
+    }
+
+    @Synchronized fun close() {
+        if (closed) return
+        closed = true
         recognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
