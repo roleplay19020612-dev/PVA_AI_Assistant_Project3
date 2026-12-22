@@ -459,11 +459,18 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                         Button(onClick = {
                             if (title.isNotBlank() && body.isNotBlank()) {
                                 val id = editingMemoryId
-                                if (id == null) knowledge.save(title, body)
-                                else knowledge.update(id, title, body)
-                                entries = knowledge.all()
-                                title = ""; body = ""; editingMemoryId = null
-                                notice = if (id == null) "Знание сохранено локально" else "Запись памяти обновлена"
+                                val newTitle = title
+                                val newBody = body
+                                scope.launch {
+                                    val updated = withContext(Dispatchers.IO) {
+                                        if (id == null) knowledge.save(newTitle, newBody)
+                                        else knowledge.update(id, newTitle, newBody)
+                                        knowledge.all()
+                                    }
+                                    entries = updated
+                                    title = ""; body = ""; editingMemoryId = null
+                                    notice = if (id == null) "Знание сохранено локально" else "Запись памяти обновлена"
+                                }
                             }
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (editingMemoryId == null) "Сохранить знание" else "Сохранить изменения")
@@ -482,10 +489,14 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             TextButton(onClick = { editingMemoryId = e.id; title = e.title; body = e.content }) { Text("Изменить") }
                                             TextButton(onClick = {
-                                                knowledge.delete(e.id)
-                                                entries = knowledge.all()
-                                                if (editingMemoryId == e.id) { editingMemoryId = null; title = ""; body = "" }
-                                                notice = "Запись памяти удалена"
+                                                scope.launch {
+                                                    entries = withContext(Dispatchers.IO) {
+                                                        knowledge.delete(e.id)
+                                                        knowledge.all()
+                                                    }
+                                                    if (editingMemoryId == e.id) { editingMemoryId = null; title = ""; body = "" }
+                                                    notice = "Запись памяти удалена"
+                                                }
                                             }) { Text("Удалить", color = Color(0xFFFF8A8A)) }
                                         }
                                     }
@@ -824,7 +835,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
             if (notice.isNotBlank()) { Text(notice, color = Cyan, modifier = Modifier.padding(8.dp)); LaunchedEffect(notice) { kotlinx.coroutines.delay(2200); notice = "" } }
         }
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("Удалить всю историю?") }, text = { Text("Будут удалены все сохранённые сообщения. База знаний останется отдельно и не будет затронута.") }, confirmButton = { TextButton(onClick = { store.clearAll(); messages = emptyList(); confirmClear = false }) { Text("Удалить", color = Color(0xFFFF8A8A)) } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } })
+    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("Удалить всю историю?") }, text = { Text("Будут удалены все сохранённые сообщения. База знаний останется отдельно и не будет затронута.") }, confirmButton = { TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { store.clearAll() }; messages = emptyList(); confirmClear = false } }) { Text("Удалить", color = Color(0xFFFF8A8A)) } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } })
     if (confirmClearAutoMemory) AlertDialog(
         onDismissRequest = { confirmClearAutoMemory = false },
         title = { Text("Очистить автоматическую память?") },
