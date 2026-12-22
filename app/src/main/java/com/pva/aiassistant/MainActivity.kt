@@ -711,7 +711,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                                                             val updatedStory = storySession
                                                             if (updatedStory != null && updatedStory.id == currentStory.id && updatedStory.isActive) {
                                                                 storySession = StoryStudio.appendTurn(updatedStory, "PVA", scene)
-                                                                storyStore.save(storySession!!)
+                                                                withContext(Dispatchers.IO) { storyStore.save(storySession!!) }
                                                             }
                                                             gameLog = gameLog + "PVA: $scene"
                                                             voice.speak(scene)
@@ -748,7 +748,8 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                             runCatching {
                                 val character = StoryStudio.createCharacter(characterName, characterRole, characterPersonality, "Создан пользователем", characterGoal)
                                 storySession = StoryStudio.createStory(storyTitle, StoryStudio.Genre.ADVENTURE, listOf(character))
-                                storyStore.save(storySession!!)
+                                val createdStory = storySession!!
+                                scope.launch { withContext(Dispatchers.IO) { storyStore.save(createdStory) } }
                                 val welcome = if (inferenceEngine.state() == InferenceEngine.State.Ready) "История «$storyTitle» создана. Можно выбирать действия — локальная модель будет продолжать сюжет." else "История «$storyTitle» создана и сохраняется. Для автоматического продолжения загрузите совместимую GGUF-модель."
                                 gameLog = gameLog + "PVA: $welcome"; voice.speak(welcome)
                             }.onFailure { notice = it.message ?: "Не удалось создать историю" }
