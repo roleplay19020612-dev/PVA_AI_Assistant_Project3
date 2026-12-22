@@ -35,7 +35,15 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
 
-      - name: Запустить статический анализ, unit-тесты и сборку нативной библиотеки (без APK)
+      - name: Статический анализ, unit-тесты, нативная библиотека и APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon -Pandroid.aapt2FromMavenOverride= :app:lintDebug :app:testDebugUnitTest :app:externalNativeBuildDebug
+          ./gradlew --no-daemon -Pandroid.aapt2FromMavenOverride= :app:lintDebug :app:testDebugUnitTest :app:externalNativeBuildDebug :app:assembleDebug
+
+      - name: Сохранить установочный APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PVA-AI-Assistant-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
