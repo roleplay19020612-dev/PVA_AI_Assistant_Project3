@@ -106,10 +106,10 @@ class VoiceController(
         if (!ready) { reportState("Синтез речи ещё загружается"); return }
         val clean = text
             .replace(Regex("(?s)\\x60{3}.*?\\x60{3}"), " блок кода ")
-            .replace(Regex("https?://\\\\S+"), " ссылка ")
-            .replace(Regex("\\\\[([^]]+)]\\\\([^)]+\\\\)"), "${'$'}1")
+            .replace(Regex("https?://\\S+"), " ссылка ")
+            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "${'$'}1")
             .replace(Regex("[#*_\\x60>~]"), " ")
-            .replace(Regex("\\\\s+"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
         if (clean.isEmpty()) return
         val chunks = mutableListOf<String>()
