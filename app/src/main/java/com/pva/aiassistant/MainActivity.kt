@@ -76,6 +76,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { PvaTheme { PvaHome() } } }
 }
 
+private data class PvaInitialData(
+    val vaultFiles: List<com.pva.aiassistant.files.FileVault.StoredFile>,
+    val vaultUsage: com.pva.aiassistant.files.FileVault.Usage,
+    val indexedFiles: List<com.pva.aiassistant.files.FileIndexStore.Entry>,
+    val modelInfo: com.pva.aiassistant.data.GgufModelManager.ModelInfo?,
+    val messages: List<com.pva.aiassistant.data.ChatStore.Message>,
+    val entries: List<com.pva.aiassistant.data.KnowledgeStore.Entry>,
+    val tasks: List<com.pva.aiassistant.developer.TaskJournal.Task>,
+    val gameResults: List<com.pva.aiassistant.play.GameStatsStore.Stat>,
+    val storySession: com.pva.aiassistant.play.StoryStudio.StorySession?
+)
+
 @Composable private fun PvaTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, secondary = Purple, background = Bg, surface = Panel), content = content)
 }
@@ -88,20 +100,20 @@ class MainActivity : ComponentActivity() {
     var webSearchEnabled by remember { mutableStateOf(appPreferences.getBoolean("web_search", true)) }
     var autoSpeakResponses by remember { mutableStateOf(appPreferences.getBoolean("speak_ai_replies", false)) }
     val store = remember { ChatStore(context) }
-    val knowledge = remember { KnowledgeStore(context).also { LanguageAssistant.seedKnowledge(it) } }
+    val knowledge = remember { KnowledgeStore(context) }
     val journal = remember { TaskJournal(context) }
     val modelManager = remember { GgufModelManager(context) }
     val inferenceEngine = remember { NativeInferenceEngine() }
     val fileVault = remember { FileVault(java.io.File(context.filesDir, "pva_vault")) }
     val fileIndex = remember { FileIndexStore(context) }
-    var vaultFiles by remember { mutableStateOf(fileVault.listFiles()) }
-    var vaultUsage by remember { mutableStateOf(fileVault.usage()) }
-    var indexedFiles by remember { mutableStateOf(fileIndex.all()) }
-    var modelInfo by remember { mutableStateOf(modelManager.current()) }
+    var vaultFiles by remember { mutableStateOf<List<com.pva.aiassistant.files.FileVault.StoredFile>>(emptyList()) }
+    var vaultUsage by remember { mutableStateOf(com.pva.aiassistant.files.FileVault.Usage(0L, com.pva.aiassistant.files.FileVault.DEFAULT_QUOTA_BYTES, 0L)) }
+    var indexedFiles by remember { mutableStateOf<List<com.pva.aiassistant.files.FileIndexStore.Entry>>(emptyList()) }
+    var modelInfo by remember { mutableStateOf<com.pva.aiassistant.data.GgufModelManager.ModelInfo?>(null) }
     var importingModel by remember { mutableStateOf(false) }
-    var messages by remember { mutableStateOf(store.all()) }
-    var entries by remember { mutableStateOf(knowledge.all()) }
-    var tasks by remember { mutableStateOf(journal.all()) }
+    var messages by remember { mutableStateOf<List<com.pva.aiassistant.data.ChatStore.Message>>(emptyList()) }
+    var entries by remember { mutableStateOf<List<com.pva.aiassistant.data.KnowledgeStore.Entry>>(emptyList()) }
+    var tasks by remember { mutableStateOf<List<com.pva.aiassistant.developer.TaskJournal.Task>>(emptyList()) }
     var input by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
@@ -118,7 +130,7 @@ class MainActivity : ComponentActivity() {
     var voiceRate by remember { mutableStateOf(voiceProfileStore.load().speechRate) }
     var voicePitch by remember { mutableStateOf(voiceProfileStore.load().pitch) }
     var preferFemaleVoice by remember { mutableStateOf(voiceProfileStore.load().preferFemaleVoice) }
-    var gameResults by remember { mutableStateOf(gameStats.recent()) }
+    var gameResults by remember { mutableStateOf<List<com.pva.aiassistant.play.GameStatsStore.Stat>>(emptyList()) }
     var gameInput by remember { mutableStateOf("") }
     var gameLog by remember { mutableStateOf(listOf("PVA: Здесь можно играть голосом или текстом. Графика и дополнительные модели не нужны.")) }
     var storyTitle by remember { mutableStateOf("Моё приключение") }
@@ -126,7 +138,7 @@ class MainActivity : ComponentActivity() {
     var characterRole by remember { mutableStateOf("Путешественница") }
     var characterPersonality by remember { mutableStateOf("Любознательная и смелая") }
     var characterGoal by remember { mutableStateOf("Найти древний город") }
-    var storySession by remember { mutableStateOf(storyStore.latest()) }
+    var storySession by remember { mutableStateOf<com.pva.aiassistant.play.StoryStudio.StorySession?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmClearAutoMemory by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
@@ -144,6 +156,31 @@ class MainActivity : ComponentActivity() {
     var targetLanguage by remember { mutableStateOf("en") }
     val voice = remember { VoiceController(context, { recognized -> if (selected == "Игры и истории") gameInput = recognized else input = recognized }, { voiceState = it }, voiceProfileStore.load()) }
     DisposableEffect(Unit) { onDispose { voice.close(); inferenceEngine.unload(); store.close(); knowledge.close(); journal.close(); fileIndex.close(); gameStats.close(); storyStore.close() } }
+    LaunchedEffect(Unit) {
+        val initial = withContext(Dispatchers.IO) {
+            LanguageAssistant.seedKnowledge(knowledge)
+            PvaInitialData(
+                vaultFiles = fileVault.listFiles(),
+                vaultUsage = fileVault.usage(),
+                indexedFiles = fileIndex.all(),
+                modelInfo = modelManager.current(),
+                messages = store.all(),
+                entries = knowledge.all(),
+                tasks = journal.all(),
+                gameResults = gameStats.recent(),
+                storySession = storyStore.latest()
+            )
+        }
+        vaultFiles = initial.vaultFiles
+        vaultUsage = initial.vaultUsage
+        indexedFiles = initial.indexedFiles
+        modelInfo = initial.modelInfo
+        messages = initial.messages
+        entries = initial.entries
+        tasks = initial.tasks
+        gameResults = initial.gameResults
+        storySession = initial.storySession
+    }
     LaunchedEffect(modelInfo?.sha256) {
         val path = modelInfo?.path
         if (!path.isNullOrBlank()) {
