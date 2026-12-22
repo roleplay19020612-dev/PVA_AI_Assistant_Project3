@@ -823,7 +823,7 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
                         Button(onClick = { documentPicker.launch(arrayOf("*/*")) }, enabled = !importing, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Импорт…" else "Выбрать документ") }
                         if (importedText.isNotBlank()) {
                             Text(importedName, color = Cyan, fontWeight = FontWeight.Bold)
-                            Button(onClick = { knowledge.save(importedName, importedText, "document:$importedName"); entries = knowledge.all(); notice = "Документ сохранён в базе знаний" }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить текст в базу знаний") }
+                            Button(onClick = { scope.launch { entries = withContext(Dispatchers.IO) { knowledge.save(importedName, importedText, "document:$importedName"); knowledge.all() }; notice = "Документ сохранён в базу знаний" } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить текст в базу знаний") }
                             Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { LazyColumn(Modifier.padding(12.dp)) { item { Text(importedText, color = Color.White) } } }
                         } else {
                             Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().weight(1f)) { Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { Text("Выберите документ. Импортированный текст можно отдельно сохранить в знания.", color = Muted) } }
@@ -843,11 +843,15 @@ if (plan.needsWeb && researchContext.isBlank()) promptParts += if (!webSearchEna
         confirmButton = {
             TextButton(onClick = {
                 val ids = entries.filter { it.source == "memory:auto" }.map { it.id }
-                ids.forEach { knowledge.delete(it) }
-                entries = knowledge.all()
-                val currentEditingId = editingMemoryId
-                if (currentEditingId != null && currentEditingId in ids) { editingMemoryId = null; title = ""; body = "" }
-                confirmClearAutoMemory = false
+                scope.launch {
+                    entries = withContext(Dispatchers.IO) {
+                        ids.forEach { knowledge.delete(it) }
+                        knowledge.all()
+                    }
+                    val currentEditingId = editingMemoryId
+                    if (currentEditingId != null && currentEditingId in ids) { editingMemoryId = null; title = ""; body = "" }
+                    confirmClearAutoMemory = false
+                }
                 notice = "Автоматическая память очищена"
             }) { Text("Очистить", color = Color(0xFFFF8A8A)) }
         },
