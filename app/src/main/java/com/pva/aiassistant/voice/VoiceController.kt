@@ -3,11 +3,14 @@ package com.pva.aiassistant.voice
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 
@@ -22,21 +25,41 @@ class VoiceController(
     private var tts: TextToSpeech? = null
     private var voiceProfile = profile.validated()
     private var ready = false
+    @Volatile private var closed = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun reportState(message: String) {
+        if (closed) return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!closed) onState(message)
+        } else {
+            mainHandler.post { if (!closed) onState(message) }
+        }
+    }
+
+    private fun reportText(text: String) {
+        if (closed) return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!closed) onText(text)
+        } else {
+            mainHandler.post { if (!closed) onText(text) }
+        }
+    }
 
     init {
         if (SpeechRecognizer.isRecognitionAvailable(appContext)) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { onState("Слушаю…") }
-                    override fun onBeginningOfSpeech() { onState("Говорите…") }
+                    override fun onReadyForSpeech(params: Bundle?) { reportState("Слушаю…") }
+                    override fun onBeginningOfSpeech() { reportState("Говорите…") }
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { onState("Обрабатываю речь…") }
-                    override fun onError(error: Int) { onState("Распознавание недоступно (код $error)") }
+                    override fun onEndOfSpeech() { reportState("Обрабатываю речь…") }
+                    override fun onError(error: Int) { reportState("Распознавание недоступно (код $error)") }
                     override fun onResults(results: Bundle?) {
                         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) onText(text)
-                        onState("Готов")
+                        if (!text.isNullOrBlank()) reportText(text)
+                        reportState("Готов")
                     }
                     override fun onPartialResults(partialResults: Bundle?) {}
                     override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -44,15 +67,24 @@ class VoiceController(
             }
         }
         tts = TextToSpeech(appContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
+            if (!closed && status == TextToSpeech.SUCCESS) {
                 ready = true
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { reportState("Озвучиваю ответ…") }
+                    override fun onDone(utteranceId: String?) { reportState("Озвучивание завершено") }
+                    override fun onError(utteranceId: String?) { reportState("Не удалось озвучить ответ") }
+                })
                 applyProfile()
-                onState("Голосовой помощник готов")
-            } else onState("Синтез речи недоступен")
+                reportState("Голосовой помощник готов")
+            } else if (!closed) reportState("Синтез речи недоступен")
         }
     }
 
-    fun updateProfile(profile: VoiceProfile) { voiceProfile = profile.validated(); if (ready) applyProfile() }
+    fun updateProfile(profile: VoiceProfile) {
+        if (closed) return
+        voiceProfile = profile.validated()
+        if (ready) applyProfile()
+    }
 
     private fun applyProfile() {
         val engine = tts ?: return
@@ -65,10 +97,10 @@ class VoiceController(
             val chosen = voiceProfile.preferredVoiceName?.let { name -> voices.firstOrNull { it.name == name } }
                 ?: if (voiceProfile.preferFemaleVoice) voices.firstOrNull { looksFeminine(it) } else null
             if (chosen != null) engine.voice = chosen
-            if (voiceProfile.preferFemaleVoice && chosen == null) onState("Русский голос включён; женский вариант зависит от установленных голосов устройства")
+            if (voiceProfile.preferFemaleVoice && chosen == null) reportState("Русский голос включён; женский вариант зависит от установленных голосов устройства")
         }
         if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            onState("Русский голосовой пакет не установлен или не поддерживается")
+            reportState("Русский голосовой пакет не установлен или не поддерживается")
         }
     }
 
@@ -78,20 +110,61 @@ class VoiceController(
     }
 
     fun listen() {
-        val r = recognizer ?: run { onState("Распознавание речи не поддерживается"); return }
+        if (closed) return
+        val r = recognizer ?: run { reportState("Распознавание речи не поддерживается"); return }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceProfile.languageTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
-        runCatching { r.startListening(intent) }.onFailure { onState("Не удалось начать прослушивание") }
+        runCatching { r.startListening(intent) }.onFailure { reportState("Не удалось начать прослушивание") }
     }
 
     fun speak(text: String) {
-        val clean = text.trim().take(3500)
-        if (clean.isNotEmpty() && ready) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "pva_reply")
+        if (closed) return
+        val engine = tts ?: return
+        if (!ready) { reportState("Синтез речи ещё загружается"); return }
+        val clean = text
+            .replace(Regex("(?s)\\x60{3}.*?\\x60{3}"), " блок кода ")
+            .replace(Regex("https?://\\S+"), " ссылка ")
+            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "${'$'}1")
+            .replace(Regex("[#*_\\x60>~]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (clean.isEmpty()) return
+        val chunks = mutableListOf<String>()
+        var remaining = clean
+        while (remaining.length > 3500) {
+            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', ';', ':', ' '), 3500)
+            if (cut < 1800) cut = 3500
+            chunks += remaining.substring(0, cut).trim()
+            remaining = remaining.substring(cut).trim()
+        }
+        if (remaining.isNotEmpty()) chunks += remaining
+        chunks.forEachIndexed { index, chunk ->
+            val result = engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "pva_reply_$index")
+            if (result == TextToSpeech.ERROR) reportState("Ошибка запуска синтеза речи")
+        }
     }
-    fun stopSpeaking() { tts?.stop() }
-    fun stopListening() { recognizer?.stopListening() }
-    fun close() { recognizer?.destroy(); tts?.stop(); tts?.shutdown(); recognizer = null; tts = null; ready = false }
+
+    fun stopSpeaking() {
+        if (closed) return
+        tts?.stop()
+        reportState("Озвучивание остановлено")
+    }
+
+    fun stopListening() {
+        if (!closed) recognizer?.stopListening()
+    }
+
+    @Synchronized fun close() {
+        if (closed) return
+        closed = true
+        recognizer?.destroy()
+        tts?.stop()
+        tts?.shutdown()
+        recognizer = null
+        tts = null
+        ready = false
+    }
 }
