@@ -13,6 +13,16 @@ class VoiceGameEngine {
     private var expectedLetter: Char? = null
     private var score = 0
     private var questionIndex = 0
+    private val quizQuestions = listOf(
+        Triple("Столица Казахстана?", setOf("астана", "нур султан"), "Это город Астана."),
+        Triple("Сколько дней в високосном году?", setOf("366", "триста шестьдесят шесть"), "В високосном году 366 дней."),
+        Triple("Какая планета самая большая в Солнечной системе?", setOf("юпитер"), "Самая большая планета — Юпитер.")
+    )
+    private val trueFalseQuestions = listOf(
+        Triple("Земля вращается вокруг Солнца.", true, "Это правда."),
+        Triple("У пауков шесть ног.", false, "Это ложь: у пауков восемь ног."),
+        Triple("Вода при нормальном атмосферном давлении кипит примерно при 100 °C.", true, "Это правда.")
+    )
     private val riddles = listOf(
         "Что можно услышать, но нельзя увидеть или потрогать?" to setOf("эхо"),
         "Что становится больше, если его перевернуть вверх ногами: цифра 6 или 9?" to setOf("6", "шесть"),
@@ -28,8 +38,8 @@ class VoiceGameEngine {
             Mode.RIDDLES -> "Начинаем загадки. ${riddles[0].first}"
             Mode.YES_NO -> "Я загадал предмет. Задавай вопросы, на которые можно ответить только да или нет."
             Mode.ASSOCIATIONS -> "Начинаем ассоциации. Моё слово: море. Твоя очередь!"
-            Mode.QUIZ -> "Викторина начинается! Столица Казахстана?"
-            Mode.TRUE_FALSE -> "Правда или ложь: Земля вращается вокруг Солнца."
+            Mode.QUIZ -> "Викторина начинается! ${quizQuestions[0].first}"
+            Mode.TRUE_FALSE -> "Правда или ложь: ${trueFalseQuestions[0].first}"
         })
     }
 
@@ -64,8 +74,38 @@ class VoiceGameEngine {
                 }
             }
             Mode.ASSOCIATIONS -> { score++; Reply("Интересная ассоциация «$text»! Моё следующее слово: космос.", score = score) }
-            Mode.QUIZ -> if (normalize(text) in setOf("астана", "нур султан")) { score++; Reply("Правильно! +1 очко. Следующий вопрос: Сколько дней в високосном году?", score = score) } else Reply("Пока неверно. Подумай ещё: это город Казахстана.")
-            Mode.TRUE_FALSE -> if (normalize(text) in setOf("правда", "верно", "да")) { score++; Reply("Верно! +1 очко. Следующее утверждение: у пауков шесть ног.", score = score) } else Reply("Неверно. Правильный ответ: правда. Следующее утверждение: у пауков шесть ног.")
+            Mode.QUIZ -> {
+                val question = quizQuestions[questionIndex]
+                if (normalize(text) in question.second) {
+                    score++
+                    questionIndex++
+                    if (questionIndex >= quizQuestions.size) {
+                        mode = null
+                        Reply("Викторина завершена! Результат: $score из ${quizQuestions.size} очков.", true, score)
+                    } else Reply("Правильно! +1 очко. Следующий вопрос: ${quizQuestions[questionIndex].first}", score = score)
+                } else Reply("Пока неверно. Подсказка: ${question.third}")
+            }
+            Mode.TRUE_FALSE -> {
+                val answer = when (normalize(text)) {
+                    "правда", "верно", "да", "истина" -> true
+                    "ложь", "неправда", "нет" -> false
+                    else -> null
+                }
+                if (answer == null) Reply("Ответь одним словом: «правда» или «ложь».")
+                else {
+                    val question = trueFalseQuestions[questionIndex]
+                    val correct = answer == question.second
+                    if (correct) score++
+                    questionIndex++
+                    if (questionIndex >= trueFalseQuestions.size) {
+                        mode = null
+                        Reply("Игра завершена! Правильных ответов: $score из ${trueFalseQuestions.size}.", true, score)
+                    } else {
+                        val feedback = if (correct) "Верно! +1 очко." else "Неверно. ${question.third}"
+                        Reply("$feedback Следующее утверждение: ${trueFalseQuestions[questionIndex].first}", score = score)
+                    }
+                }
+            }
         }
     }
 

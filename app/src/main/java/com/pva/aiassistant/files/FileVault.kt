@@ -64,7 +64,7 @@ class FileVault(
         return removed
     }
 
-    @Synchronized fun listFiles(): List<StoredFile> = root.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }
+    @Synchronized fun listFiles(): List<StoredFile> = root.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
         ?.mapNotNull { file ->
             val split = file.name.split("--", limit = 2)
             if (split.size != 2) null else StoredFile(split[0], split[1], file.absolutePath, file.length(), sha256(file), false)

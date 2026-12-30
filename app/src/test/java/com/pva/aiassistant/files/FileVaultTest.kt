@@ -31,6 +31,21 @@ class FileVaultTest {
         assertTrue(source.exists())
     }
 
+    @Test fun ignoresSymlinkChildrenWhenListingFiles() {
+        val dir = Files.createTempDirectory("pva-vault-child-link").toFile()
+        val vaultRoot = File(dir, "vault").apply { mkdirs() }
+        val outside = File(dir, "outside.txt").apply { writeText("outside") }
+        val link = File(vaultRoot, "attacker--outside.txt")
+        val vault = FileVault(vaultRoot, quotaBytes = 1024, minimumFreeBytes = 0)
+        try {
+            Files.createSymbolicLink(link.toPath(), outside.toPath())
+            assertTrue(vault.listFiles().isEmpty())
+            assertEquals("outside", outside.readText())
+        } catch (_: UnsupportedOperationException) {
+            // Symbolic links are unavailable on this test filesystem.
+        }
+    }
+
     @Test fun rejectsSymlinkAsVaultRoot() {
         val dir = Files.createTempDirectory("pva-vault-link").toFile()
         val target = File(dir, "target").apply { mkdirs() }

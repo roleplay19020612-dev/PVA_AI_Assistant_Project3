@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-/** Separate, local knowledge store. Nothing is promoted here automatically. */
+/** Local knowledge and memory store with explicit update and delete operations. */
 class KnowledgeStore(context: Context) : SQLiteOpenHelper(context, "pva_knowledge.db", null, 1) {
     data class Entry(val id: Long, val title: String, val content: String, val source: String, val createdAt: Long)
 
@@ -28,10 +28,32 @@ class KnowledgeStore(context: Context) : SQLiteOpenHelper(context, "pva_knowledg
 
     @Synchronized fun all(): List<Entry> {
         val result = mutableListOf<Entry>()
-        readableDatabase.query("knowledge", arrayOf("id", "title", "content", "source", "created_at"), null, null, null, null, "id DESC").use { c ->
+        readableDatabase.query("knowledge", arrayOf("id", "title", "content", "source", "created_at"), null, null, null, null, "created_at DESC, id DESC").use { c ->
             while (c.moveToNext()) result += Entry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4))
         }
         return result
+    }
+
+    @Synchronized fun update(id: Long, title: String, content: String): Int {
+        require(title.isNotBlank()) { "Название не должно быть пустым" }
+        require(content.isNotBlank()) { "Содержание не должно быть пустым" }
+        val values = ContentValues().apply {
+            put("title", title.trim())
+            put("content", content.trim())
+            put("created_at", System.currentTimeMillis())
+        }
+        return writableDatabase.update("knowledge", values, "id=?", arrayOf(id.toString()))
+    }
+
+    @Synchronized fun delete(id: Long): Int =
+        writableDatabase.delete("knowledge", "id=?", arrayOf(id.toString()))
+
+    @Synchronized fun findAutoMemoryDuplicate(content: String): Entry? {
+        val normalized = content.trim().replace(Regex("\\s+"), " ").lowercase()
+        return all().firstOrNull {
+            it.source == "memory:auto" &&
+                it.content.trim().replace(Regex("\\s+"), " ").lowercase() == normalized
+        }
     }
 
     @Synchronized fun contains(title: String, content: String): Boolean {

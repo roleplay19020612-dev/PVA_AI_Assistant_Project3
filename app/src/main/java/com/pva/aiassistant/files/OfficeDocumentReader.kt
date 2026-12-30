@@ -20,7 +20,7 @@ object OfficeDocumentReader {
     fun read(file: File): Result {
         require(file.isFile && file.canRead()) { "Файл недоступен" }
         require(file.length() in 1..MAX_ARCHIVE_BYTES) { "Office-файл пустой или превышает лимит 32 МиБ" }
-        val kind = FileTypeDetector.detect(file.name, file.inputStream().use { it.readNBytes(16) }).kind
+        val kind = FileTypeDetector.detect(file.name, file.inputStream().use { input -> readPrefix(input, 16) }).kind
         require(kind in setOf(FileTypeDetector.Kind.DOCX, FileTypeDetector.Kind.XLSX, FileTypeDetector.Kind.PPTX)) {
             "Поддерживаются только DOCX, XLSX и PPTX"
         }
@@ -33,6 +33,19 @@ object OfficeDocumentReader {
         }.take(MAX_OUTPUT_CHARS)
         require(text.isNotBlank()) { "В документе не найден извлекаемый текст" }
         return Result(text, kind, listOf("Извлечён текстовый слой; изображения, диаграммы и макросы не обрабатываются."))
+    }
+
+    /** Reads at most [limit] bytes without relying on API-33-only InputStream.readNBytes. */
+    private fun readPrefix(input: java.io.InputStream, limit: Int): ByteArray {
+        val prefix = ByteArray(limit)
+        var offset = 0
+        while (offset < limit) {
+            val count = input.read(prefix, offset, limit - offset)
+            if (count < 0) break
+            if (count == 0) continue
+            offset += count
+        }
+        return if (offset == limit) prefix else prefix.copyOf(offset)
     }
 
     private fun readZipEntries(file: File): Map<String, ByteArray> {
